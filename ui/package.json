@@ -5,7 +5,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "vitest run --config vitest.config.ts"
+    "test": "vitest run --config vitest.config.mjs",
+    "lint": "eslint app e2e --max-warnings=0"
   },
   "dependencies": {
     "@tailwindcss/postcss": "^4.1.0",
@@ -22,6 +23,8 @@
     "@types/node": "^22.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^16.4.6",
     "jsdom": "^31.0.1",
     "typescript": "^5.9.0",
     "vitest": "^5.1.2"

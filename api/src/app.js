@@ -12,6 +12,7 @@ import expressRaw from 'express'
 import { storage } from './storage.js'
 import { readiness } from './observability.js'
 import { authenticate, permit, matches, dummy, digest, token, failure } from './security.js'
+import accountRoutes from './routes/accounts.js'
 import { searchSupportAccounts } from './repositories/support-accounts.js'
 
 export const app = express()
@@ -78,6 +79,7 @@ api.post('/register',async(req,res)=>{
   res.cookie('streamsphere',account.secret,cookie).status(201).json(account.created)
 })
 api.use(authenticate)
+api.use(accountRoutes)
 api.get('/me',async(req,res)=>{
   const [subscription]=await query('SELECT state,expires_at FROM subscriptions WHERE account_id=$1',[req.user.id])
   res.json({email:req.user.email,role:req.user.role,subscription})
@@ -218,10 +220,6 @@ api.put('/playback/:id/progress',async(req,res)=>{
   if (!rows.length) throw failure(403,'Playback authorization expired or was withdrawn.')
   res.json(rows[0])
 })
-api.get('/support/accounts',permit('support','admin'),async(req,res)=>{
-  const {search,page}=z.object({search:z.string().trim().max(100).default(''),page:z.coerce.number().int().min(1).max(1000).default(1)}).parse(req.query)
-  res.json(await searchSupportAccounts(db,{search,page}))
-})
 api.get('/editor/content/:id/assets',permit('editor','operations','admin'),async(req,res)=>{
  const id=uuid.parse(req.params.id)
  const [owned]=await query('SELECT id FROM content WHERE id=$1',[id]);if(!owned)throw failure(404,'Title unavailable.')
@@ -265,30 +263,6 @@ api.post('/webhooks/dev-entitlement',async(req,res)=>{
   if(!validPaymentSignature(Buffer.from(body),signature)) throw failure(400,'Webhook signature is invalid.')
   await applyPaymentEvent(event)
   res.json({received:true})
-})
-api.put('/support/accounts/:id',permit('support','admin'),async(req,res)=>{
-  const id=uuid.parse(req.params.id)
-  const {enabled}=z.object({enabled:z.boolean()}).parse(req.body)
-  await transaction(async client=>{
-    const result=await client.query('SELECT id FROM accounts WHERE id=$1 FOR UPDATE',[id])
-    if (!result.rowCount) throw failure(404,'Account unavailable.')
-    await client.query("INSERT INTO subscriptions VALUES($1,now()+interval '30 days',$2) ON CONFLICT(account_id) DO UPDATE SET state=excluded.state,expires_at=excluded.expires_at",[id,enabled?'active':'expired'])
-    await client.query('INSERT INTO entitlements VALUES($1,$2) ON CONFLICT(account_id) DO UPDATE SET enabled=excluded.enabled',[id,enabled])
-    if (!enabled) await client.query('DELETE FROM playback_sessions WHERE account_id=$1',[id])
-    await client.query('INSERT INTO audit_events(actor_id,action,target_id) VALUES($1,$2,$3)',[req.user.id,enabled?'extend_entitlement':'expire_entitlement',id])
-  })
-  res.sendStatus(204)
-})
-api.patch('/admin/accounts/:id',permit('admin'),async(req,res)=>{
-  const id=uuid.parse(req.params.id)
-  const {role}=z.object({role:z.enum(['viewer','editor','operations','support','admin'])}).parse(req.body)
-  if (id===req.user.id) throw failure(409,'You cannot change your own role.')
-  await transaction(async client=>{
-    const result=await client.query('UPDATE accounts SET role=$1 WHERE id=$2',[role,id])
-    if (!result.rowCount) throw failure(404,'Account unavailable.')
-    await client.query('INSERT INTO audit_events(actor_id,action,target_id) VALUES($1,$2,$3)',[req.user.id,'change_role',id])
-  })
-  res.sendStatus(204)
 })
 const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:12*1024*1024,files:1,fields:0,parts:1}})
 api.post('/editor/content/:id/upload',permit('editor','admin'),upload.single('media'),async(req,res)=>{

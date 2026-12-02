@@ -65,3 +65,19 @@ test('title URLs are deep-linkable and browser Back restores discovery',async({p
  await page.getByRole('button',{name:/Blue Hour Nature/}).first().click();await expect(page).toHaveURL(/\/title\/[0-9a-f-]+$/);await expect(page.getByRole('heading',{name:'Blue Hour'})).toBeVisible()
  const titleUrl=page.url();await page.reload();await expect(page.getByRole('heading',{name:'Blue Hour'})).toBeVisible();await page.goBack();await expect(page.getByRole('heading',{name:'Explore the collection'})).toBeVisible();await page.goto(titleUrl);await expect(page.getByRole('heading',{name:'Blue Hour'})).toBeVisible()
 })
+test('authenticated history and device screens load from API and show private artwork',async({page})=>{
+ await page.goto('/');await page.getByLabel('Email').fill('viewer@streamsphere.test');await page.getByLabel('Password').fill(password);await page.getByRole('button',{name:'Sign in'}).click()
+ await expect(page.getByRole('heading',{name:'Explore the collection'})).toBeVisible()
+ const artwork=page.locator('img.poster').first();await expect.poll(()=>artwork.evaluate((image:HTMLImageElement)=>image.naturalWidth)).toBeGreaterThan(0)
+ await page.getByRole('navigation').getByRole('button',{name:'History'}).click();await expect(page.getByRole('heading',{name:'Watch history'})).toBeVisible()
+ await page.getByRole('navigation').getByRole('button',{name:'Devices'}).click();await expect(page.getByRole('heading',{name:'Signed-in devices'})).toBeVisible();await expect(page.getByText('This device')).toBeVisible()
+})
+test('editor creates and updates content metadata through the protected API',async({page})=>{
+ await page.goto('/');await page.getByLabel('Email').fill('editor@streamsphere.test');await page.getByLabel('Password').fill(password);await page.getByRole('button',{name:'Sign in'}).click();await page.getByRole('navigation').getByRole('button',{name:'Studio'}).click()
+ const form=page.locator('form.panel');const title='Prompt 4 draft '+Date.now();await form.getByLabel('Title',{exact:true}).fill(title);await form.getByLabel('Category',{exact:true}).fill('Test');await form.getByLabel('Description',{exact:true}).fill('Synthetic metadata edit regression.');const created=page.waitForResponse(response=>response.url().endsWith('/editor/content')&&response.request().method()==='POST');await form.getByRole('button',{name:'Create draft'}).click();const createResult=await created;expect(createResult.status()).toBe(201);
+ const card=page.locator('article').filter({has:page.getByRole('heading',{name:title,exact:true})});await expect(card).toBeVisible();await card.getByLabel('Edit title').fill(title+' edited');await card.getByRole('button',{name:'Save metadata'}).click();await expect(page.getByRole('heading',{name:title+' edited',exact:true})).toBeVisible()
+})
+test('support account search uses authorized paginated API data',async({page})=>{
+ await page.goto('/');await page.getByLabel('Email').fill('support@streamsphere.test');await page.getByLabel('Password').fill(password);await page.getByRole('button',{name:'Sign in'}).click();await page.getByRole('navigation').getByRole('button',{name:'Accounts'}).click()
+ const search=page.getByLabel('Search accounts');await search.fill('viewer@streamsphere.test');await page.getByRole('button',{name:'Search',exact:true}).click();await expect(page.getByRole('heading',{name:'viewer@streamsphere.test',exact:true})).toBeVisible()
+})
