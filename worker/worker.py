@@ -113,18 +113,19 @@ def seed(conn):
             conn.execute("INSERT INTO jobs(asset_id) SELECT id FROM assets WHERE source_key=%s ON CONFLICT DO NOTHING",
                          (source.name,))
 
-def claim(conn):
+def claim(conn, job_id=None):
     claim_id = uuid.uuid4()
     with conn.transaction():
         conn.execute("""UPDATE jobs SET state='failed',error='Processing lease expired'
-            WHERE state='running' AND lease_until<=now() AND attempts>=3""")
+            WHERE state='running' AND lease_until<=now() AND attempts>=3
+            AND (%s::uuid IS NULL OR id=%s)""", (job_id, job_id))
         return conn.execute("""WITH candidate AS (
-            SELECT id FROM jobs WHERE attempts<3 AND
+            SELECT id FROM jobs WHERE attempts<3 AND (%s::uuid IS NULL OR id=%s) AND
             ((state IN ('queued','retry') AND available_at<=now()) OR (state='running' AND lease_until<=now()))
             ORDER BY available_at,id LIMIT 1 FOR UPDATE SKIP LOCKED)
             UPDATE jobs j SET state='running',attempts=attempts+1,claim=%s,lease_until=now()+interval '3 minutes'
             FROM candidate c, assets a WHERE j.id=c.id AND j.asset_id=a.id
-            RETURNING j.id,j.asset_id,j.attempts,j.claim,a.source_key""", (claim_id,)).fetchone()
+            RETURNING j.id,j.asset_id,j.attempts,j.claim,a.source_key""", (job_id, job_id, claim_id)).fetchone()
 
 def handle(conn, job):
     job_id, asset_id, attempts, claim_id, source_key = job

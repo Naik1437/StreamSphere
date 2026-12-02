@@ -1,0 +1,87 @@
+services:
+  - type: web
+    name: streamsphere-ui
+    runtime: docker
+    plan: free
+    branch: main
+    autoDeployTrigger: "off"
+    dockerfilePath: ./Dockerfile.render-ui
+    healthCheckPath: /
+    envVars:
+      - key: API_ORIGIN
+        sync: false
+  - type: web
+    name: streamsphere-api
+    runtime: docker
+    plan: free
+    branch: main
+    autoDeployTrigger: "off"
+    dockerfilePath: ./Dockerfile
+    dockerCommand: /bin/sh -c "node api/src/seed.js && exec node api/src/server.js"
+    healthCheckPath: /api/v1/ready
+    envVars:
+      - key: HOST
+        value: 0.0.0.0
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: DEMO_PASSWORD
+        sync: false
+      - key: METRICS_TOKEN
+        generateValue: true
+      - key: ANALYTICS_URL
+        sync: false
+      - key: ANALYTICS_TOKEN
+        sync: false
+      - key: QSTASH_TOKEN
+        sync: false
+      - key: MEDIA_WORKER_URL
+        sync: false
+      - key: BLOB_PROVIDER
+        value: vercel
+      - key: BLOB_STORE_ID
+        sync: false
+      - key: BLOB_READ_WRITE_TOKEN
+        sync: false
+  - type: web
+    name: streamsphere-analytics
+    runtime: docker
+    plan: free
+    branch: main
+    autoDeployTrigger: "off"
+    dockerfilePath: ./analytics/Dockerfile
+    dockerContext: ./analytics
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: "8000"
+      - key: ANALYTICS_TOKEN
+        sync: false
+  - type: web
+    name: streamsphere-worker
+    runtime: docker
+    plan: free
+    branch: main
+    autoDeployTrigger: "off"
+    dockerfilePath: ./worker/Dockerfile
+    dockerContext: ./worker
+    dockerCommand: python -u http_worker.py
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: MEDIA_ROOT
+        value: /tmp/streamsphere-media
+      - key: MEDIA_WORKER_URL
+        sync: false
+      - key: QSTASH_CURRENT_SIGNING_KEY
+        sync: false
+      - key: QSTASH_NEXT_SIGNING_KEY
+        sync: false
+      - key: BLOB_PROVIDER
+        value: vercel
+      - key: BLOB_READ_WRITE_TOKEN
+        sync: false

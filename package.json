@@ -10,7 +10,7 @@
     "build": "npm run build -w ui",
     "playwright": "playwright test",
     "test:api": "npm test -w api",
-    "test:worker": "docker compose exec -T worker python -m unittest test_worker",
+    "test:worker": "docker compose exec -T worker python -m unittest discover -v",
     "test:analytics": "docker compose exec -T analytics pytest -q"
   },
   "engines": {

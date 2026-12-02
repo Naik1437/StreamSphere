@@ -1,7 +1,9 @@
 from collections import defaultdict
+from hmac import compare_digest
+import os
 from uuid import UUID
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
 app = FastAPI(title="StreamSphere Recommendations")
@@ -22,7 +24,10 @@ def health():
     return {"status": "ok"}
 
 @app.post("/recommend")
-def recommend(data: Inputs):
+def recommend(data: Inputs, authorization: str = Header(default="")):
+    token = os.getenv("ANALYTICS_TOKEN")
+    if token and not compare_digest(authorization.encode(), ("Bearer " + token).encode()):
+        raise HTTPException(status_code=401, detail="Analytics authorization required")
     affinity = defaultdict(float)
     watched = set()
     for item in data.history:

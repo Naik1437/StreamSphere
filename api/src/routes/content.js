@@ -6,6 +6,7 @@ import { db, transaction } from '../db.js'
 import { cache } from '../cache.js'
 import { permit, failure, digest } from '../security.js'
 import { storage } from '../storage.js'
+import { dispatchMediaJob } from '../media-queue.js'
 
 const routes=express.Router(),uuid=z.uuid()
 const query=(sql,params)=>db.query(sql,params).then(result=>result.rows)
@@ -74,7 +75,9 @@ routes.post('/editor/content/:id/upload',permit('editor','admin'),upload.single(
       await client.query('INSERT INTO jobs(asset_id) VALUES($1) ON CONFLICT DO NOTHING',[asset.id])
       const {rows:[row]}=await client.query('SELECT id,state FROM jobs WHERE asset_id=$1',[asset.id]);return {...row,inserted:!!inserted}
     })
-    used=job.inserted;res.status(202).json({id:job.id,state:job.state})
+    used=job.inserted
+    if (['queued','retry'].includes(job.state)) await dispatchMediaJob(job.id)
+    res.status(202).json({id:job.id,state:job.state})
   }finally{if(!used)await storage.remove(key).catch(()=>{})}
 })
 export default routes
