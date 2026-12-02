@@ -42,7 +42,7 @@ Catalog uses stable sort order and bounded offset pagination for the modest demo
 - The Express service owns request authorization and transaction boundaries. The Python analytics service owns recommendation ranking only; it does not mutate application data. The Python FFmpeg worker owns job claims, bounded processing, renditions, and retry state.
 - Raw protected object keys are never exposed to the browser. Playback and thumbnail reads resolve private storage keys only after server-side authorization.
 - Stripe Checkout uses a server-only secret and caller idempotency key. Webhook signatures are verified over raw bytes and event IDs are deduplicated in PostgreSQL.
-- Local private filesystem storage and S3-compatible storage are separate adapters. Vercel Blob is not S3-compatible; the current adapter must not be pointed at Blob. Production requires a native Blob adapter or an S3-compatible private bucket plus a worker host that supports long-running FFmpeg.
+- Local filesystem, S3 SigV4, and native Vercel Private Blob are separate adapters selected with `BLOB_PROVIDER`. The Vercel adapter uses private SDK calls in Node API and Python worker; the S3 adapter remains separate and must not be pointed at Blob.
 - Same-origin /api proxying avoids browser access to service credentials. HTTPS, secret injection, private database connectivity, worker queue durability, and external quota eligibility remain environment-specific release gates.
 
 ## Route and repository ownership

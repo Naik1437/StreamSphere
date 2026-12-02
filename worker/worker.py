@@ -10,19 +10,31 @@ import time
 import uuid
 import boto3
 from botocore.config import Config
+from blob_store import VercelBlobStore
 
 import psycopg
 
 ROOT = Path(os.environ.get("MEDIA_ROOT", "/media"))
 S3_ENDPOINT = os.getenv("BLOB_S3_ENDPOINT")
 S3_BUCKET = os.getenv("BLOB_BUCKET")
-if S3_ENDPOINT and os.getenv("BLOB_ACCESS_KEY") and os.getenv("BLOB_SECRET_KEY"):
+configured_provider = os.getenv("BLOB_PROVIDER")
+has_s3_credentials = bool(S3_ENDPOINT and S3_BUCKET and os.getenv("BLOB_ACCESS_KEY") and os.getenv("BLOB_SECRET_KEY"))
+if configured_provider == "vercel":
+    object_store = VercelBlobStore()
+    storage_kind = "vercel"
+elif configured_provider == "s3" or (configured_provider is None and has_s3_credentials):
+    if not has_s3_credentials:
+        raise RuntimeError("S3 media storage configuration is incomplete")
     object_store = boto3.client("s3", endpoint_url=S3_ENDPOINT, region_name=os.getenv("BLOB_REGION", "auto"),
                                 aws_access_key_id=os.environ["BLOB_ACCESS_KEY"],
                                 aws_secret_access_key=os.environ["BLOB_SECRET_KEY"],
                                 config=Config(connect_timeout=3, read_timeout=12, retries={"max_attempts": 3, "mode": "standard"}))
-else:
+    storage_kind = "s3"
+elif configured_provider in (None, "local"):
     object_store = None
+    storage_kind = "local"
+else:
+    raise RuntimeError("BLOB_PROVIDER must be local, s3, or vercel")
 
 def object_path(key):
     name = Path(key).name
@@ -31,7 +43,9 @@ def object_path(key):
     return ROOT / name
 
 def fetch_source(key, path):
-    if object_store:
+    if storage_kind == "vercel":
+        object_store.get_file(key, path)
+    elif object_store:
         response = object_store.get_object(Bucket=S3_BUCKET, Key=key)
         with path.open("wb") as output:
             for chunk in response["Body"].iter_chunks(1024 * 1024):
@@ -41,7 +55,9 @@ def fetch_source(key, path):
         shutil.copyfile(object_path(key), path)
 
 def store_file(local_path, key):
-    if object_store:
+    if storage_kind == "vercel":
+        object_store.put_file(local_path, key)
+    elif object_store:
         object_store.upload_file(str(local_path), S3_BUCKET, key, ExtraArgs={"ServerSideEncryption": "AES256"})
     else:
         import shutil

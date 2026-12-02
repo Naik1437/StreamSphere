@@ -83,6 +83,45 @@ export function s3Storage({ endpoint, bucket, accessKey, secretKey, region }) {
   }
 }
 
-export const storage = process.env.BLOB_S3_ENDPOINT && process.env.BLOB_BUCKET && process.env.BLOB_ACCESS_KEY && process.env.BLOB_SECRET_KEY
+export function vercelBlobStorage({ putBlob, getBlob, deleteBlob }) {
+  const pathname = key => { safeKey(key); return 'streamsphere/' + key }
+  const retry = async operation => {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try { return await operation() }
+      catch (error) {
+        if (attempt === 2 || [400, 401, 403, 404, 409, 416].includes(error.status || error.statusCode)) throw error
+        await new Promise(resolve => setTimeout(resolve, 200 * 2 ** attempt))
+      }
+    }
+  }
+  return {
+    async put(key, body) {
+      const ext = key.endsWith('.jpg') ? 'image/jpeg' : key.endsWith('.mp4') ? 'video/mp4' : 'application/octet-stream'
+      await retry(() => putBlob(pathname(key), body, { access: 'private', contentType: ext, addRandomSuffix: false, allowOverwrite: true, abortSignal: AbortSignal.timeout(15000) }))
+      return key
+    },
+    async get(key, range) {
+      const headers = range ? { range } : undefined
+      const result = await retry(() => getBlob(pathname(key), { access: 'private', headers, abortSignal: AbortSignal.timeout(15000) }))
+      if (!result || result.statusCode === 404) throw Object.assign(new Error('Private blob not found.'), { status: 404 })
+      const responseRange = result.headers?.get?.('content-range')
+      const match = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(responseRange || '')
+      if (range && !match && result.statusCode !== 206) throw Object.assign(new Error('Private blob range was not honored.'), { status: 502 })
+      const size = Number(result.blob.size ?? result.headers?.get?.('content-length') ?? 0)
+      return { stream: Readable.fromWeb(result.stream), size: match ? Number(match[3]) : size,
+        start: match ? Number(match[1]) : 0, end: match ? Number(match[2]) : size - 1,
+        partial: result.statusCode === 206 || Boolean(match) }
+    },
+    async remove(key) { await retry(() => deleteBlob(pathname(key), { abortSignal: AbortSignal.timeout(10000) })) }
+  }
+}
+
+const s3Configured = process.env.BLOB_S3_ENDPOINT && process.env.BLOB_BUCKET && process.env.BLOB_ACCESS_KEY && process.env.BLOB_SECRET_KEY
+const provider = process.env.BLOB_PROVIDER || (s3Configured ? 's3' : 'local')
+if (!['local', 's3', 'vercel'].includes(provider)) throw new Error('BLOB_PROVIDER must be local, s3, or vercel.')
+if (provider === 's3' && !s3Configured) throw new Error('S3 media storage configuration is incomplete.')
+export const storage = provider === 'vercel'
+  ? vercelBlobStorage(await import('@vercel/blob').then(({ put, get, del }) => ({ putBlob: put, getBlob: get, deleteBlob: del })))
+  : provider === 's3'
   ? s3Storage({ endpoint: process.env.BLOB_S3_ENDPOINT, bucket: process.env.BLOB_BUCKET, accessKey: process.env.BLOB_ACCESS_KEY, secretKey: process.env.BLOB_SECRET_KEY, region: process.env.BLOB_REGION || 'auto' })
   : localStorage()

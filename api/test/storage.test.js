@@ -8,7 +8,7 @@ import { join } from 'node:path'
 
 const root = await mkdtemp(join(tmpdir(), 'streamsphere-media-'))
 process.env.MEDIA_ROOT = root
-const { storage, s3Storage } = await import('../src/storage.js')
+const { storage, s3Storage, vercelBlobStorage } = await import('../src/storage.js')
 
 test('private local storage serves the worker rendition key and requested byte range', async () => {
   const asset = randomUUID()
@@ -91,6 +91,23 @@ test('S3 adapter surfaces a terminal private-object outage after bounded retries
   const address=server.address(),store=s3Storage({endpoint:`http://127.0.0.1:${address.port}`,bucket:'private',accessKey:'test-access',secretKey:'test-secret',region:'auto'})
   await assert.rejects(store.get(randomUUID()+'.mp4'),error=>error.status===503)
   assert.equal(attempts,3)
+})
+
+test('Vercel private Blob adapter enforces private access and forwards byte ranges',async()=>{
+  const calls=[];let putAttempts=0
+  const store=vercelBlobStorage({
+    putBlob:async(path,body,options)=>{calls.push(['put',path,Buffer.from(body).toString(),options]);if(++putAttempts===1)throw Object.assign(new Error('temporary outage'),{status:503});return {pathname:path}},
+    getBlob:async(path,options)=>{calls.push(['get',path,options]);return {statusCode:206,stream:new ReadableStream({start(controller){controller.enqueue(Buffer.from('2345'));controller.close()}}),headers:new Headers({'content-range':'bytes 2-5/10','content-length':'4'}),blob:{size:10}}},
+    deleteBlob:async path=>calls.push(['delete',path])
+  })
+  const key=randomUUID()+'.mp4'
+  assert.equal(await store.put(key,Buffer.from('fixture')),key)
+  const range=await store.get(key,'bytes=2-5');let body='';for await(const chunk of range.stream)body+=chunk.toString()
+  assert.equal(body,'2345');assert.deepEqual([range.size,range.start,range.end,range.partial],[10,2,5,true])
+  await store.remove(key)
+  assert.equal(putAttempts,2);assert.equal(calls[0][3].access,'private');assert.equal(calls[2][2].access,'private');assert.equal(calls[2][2].headers.range,'bytes=2-5')
+  assert.equal(calls[3][1],'streamsphere/'+key)
+  await assert.rejects(store.get('../public.jpg','bytes=0-1'),/Invalid media key/)
 })
 
 process.on('exit', () => { void rm(root, { recursive: true, force: true }) })

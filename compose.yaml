@@ -52,6 +52,9 @@ services:
       BLOB_ACCESS_KEY: ${BLOB_ACCESS_KEY:-}
       BLOB_SECRET_KEY: ${BLOB_SECRET_KEY:-}
       BLOB_REGION: ${BLOB_REGION:-auto}
+      BLOB_PROVIDER: ${BLOB_PROVIDER:-local}
+      BLOB_READ_WRITE_TOKEN: ${BLOB_READ_WRITE_TOKEN:-}
+      BLOB_STORE_ID: ${BLOB_STORE_ID:-}
     command: ["sh","-c","node api/src/seed.js && npm start -w api"]
     ports:
       - "127.0.0.1:41414:41414"
@@ -79,6 +82,9 @@ services:
       BLOB_ACCESS_KEY: ${BLOB_ACCESS_KEY:-}
       BLOB_SECRET_KEY: ${BLOB_SECRET_KEY:-}
       BLOB_REGION: ${BLOB_REGION:-auto}
+      BLOB_PROVIDER: ${BLOB_PROVIDER:-local}
+      BLOB_READ_WRITE_TOKEN: ${BLOB_READ_WRITE_TOKEN:-}
+      BLOB_STORE_ID: ${BLOB_STORE_ID:-}
     depends_on:
       api:
         condition: service_healthy
