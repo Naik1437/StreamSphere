@@ -8,7 +8,10 @@ const env = Object.fromEntries((await readFile('.env', 'utf8')).split(/\r?\n/).f
   const split = line.indexOf('=')
   return [line.slice(0, split), line.slice(split + 1)]
 }))
-if ((env.BLOB_PROVIDER || 'local') !== 'local' || env.BLOB_S3_ENDPOINT || env.BLOB_READ_WRITE_TOKEN) throw new Error('This script only runs against local private storage.')
+const provider = process.argv[2] || env.BLOB_PROVIDER || 'local'
+if (!['local', 'vercel'].includes(provider) || provider !== (env.BLOB_PROVIDER || 'local')) throw new Error('Requested provider does not match the Compose environment.')
+if (provider === 'local' && (env.BLOB_S3_ENDPOINT || env.BLOB_READ_WRITE_TOKEN)) throw new Error('Local mode cannot use cloud credentials.')
+if (provider === 'vercel' && !env.BLOB_READ_WRITE_TOKEN) throw new Error('Vercel Blob token is not configured.')
 const origin = process.env.SMOKE_ORIGIN || 'http://127.0.0.1:41414'
 const clip = 'scripts/.a08-local-clip.mp4'
 const run = (args) => {
@@ -68,7 +71,7 @@ try {
       const query = `SELECT source_key FROM assets WHERE content_id='${contentId}' UNION SELECT r.media_key FROM renditions r JOIN assets a ON a.id=r.asset_id WHERE a.content_id='${contentId}' UNION SELECT r.thumbnail_key FROM renditions r JOIN assets a ON a.id=r.asset_id WHERE a.content_id='${contentId}'`
       cleanupKeys = run(['exec', 'streamsphere-db-1', 'psql', '-U', 'streamsphere', '-d', 'streamsphere', '-At', '-c', query]).split(/\r?\n/).filter(Boolean)
       if (cleanupKeys.length) {
-        const code = `import {storage} from './api/src/storage.js'; for (const key of ${JSON.stringify(cleanupKeys)}) await storage.remove(key)`
+        const code = `import {storage} from './api/src/storage.js'; for (const key of ${JSON.stringify(cleanupKeys)}) { await storage.remove(key); if (process.env.BLOB_PROVIDER==='vercel') { let gone=false; try { const object=await storage.get(key); object.stream.destroy() } catch (error) { gone=error.status===404 } if (!gone) throw new Error('Deleted private Blob remains readable') } }`
         run(['exec', 'streamsphere-api-1', 'node', '--input-type=module', '-e', code])
       }
       const cleanup = `BEGIN; DELETE FROM playback_sessions WHERE content_id='${contentId}'; DELETE FROM progress WHERE content_id='${contentId}'; DELETE FROM renditions WHERE asset_id IN (SELECT id FROM assets WHERE content_id='${contentId}'); DELETE FROM jobs WHERE asset_id IN (SELECT id FROM assets WHERE content_id='${contentId}'); DELETE FROM assets WHERE content_id='${contentId}'; DELETE FROM content WHERE id='${contentId}'; COMMIT;`
