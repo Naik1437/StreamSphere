@@ -38,7 +38,7 @@ test('sign in, filter titles, play protected media, and resume after reload',asy
   await video.evaluate((element:HTMLVideoElement)=>{element.pause();element.currentTime=3})
   await saved
   await page.reload()
-  await page.getByRole('button',{name:/Blue Hour Nature/}).first().click()
+  await expect(page.getByRole('heading',{name:'Blue Hour'})).toBeVisible()
   await page.getByRole('button',{name:'Resume playback'}).click()
   await expect.poll(()=>page.locator('video').evaluate((element:HTMLVideoElement)=>element.currentTime)).toBeGreaterThanOrEqual(3)
   expect(errors).toEqual([])
