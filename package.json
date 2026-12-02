@@ -6,7 +6,7 @@
     "ui"
   ],
   "scripts": {
-    "test": "npm run test:api && npm run test:worker && npm run test:analytics",
+    "test": "npm run test:api && npm run test:worker && npm run test:analytics && npm test -w ui",
     "build": "npm run build -w ui",
     "playwright": "playwright test",
     "test:api": "npm test -w api",

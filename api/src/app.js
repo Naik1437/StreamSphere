@@ -12,6 +12,7 @@ import expressRaw from 'express'
 import { storage } from './storage.js'
 import { readiness } from './observability.js'
 import { authenticate, permit, matches, dummy, digest, token, failure } from './security.js'
+import { searchSupportAccounts } from './repositories/support-accounts.js'
 
 export const app = express()
 const api = express.Router()
@@ -219,13 +220,12 @@ api.put('/playback/:id/progress',async(req,res)=>{
 })
 api.get('/support/accounts',permit('support','admin'),async(req,res)=>{
   const {search,page}=z.object({search:z.string().trim().max(100).default(''),page:z.coerce.number().int().min(1).max(1000).default(1)}).parse(req.query)
-  const items=await query(`SELECT a.id,a.email,a.role,s.state,s.expires_at,e.enabled FROM accounts a LEFT JOIN subscriptions s ON s.account_id=a.id LEFT JOIN entitlements e ON e.account_id=a.id WHERE $1='' OR a.email ILIKE '%'||$1||'%' ORDER BY a.email LIMIT 21 OFFSET $2`,[search,(page-1)*20])
-  res.json({items:items.slice(0,20),next:items.length>20,page})
+  res.json(await searchSupportAccounts(db,{search,page}))
 })
 api.get('/editor/content/:id/assets',permit('editor','operations','admin'),async(req,res)=>{
  const id=uuid.parse(req.params.id)
  const [owned]=await query('SELECT id FROM content WHERE id=$1',[id]);if(!owned)throw failure(404,'Title unavailable.')
- res.json(await query(`SELECT a.id,j.state,j.attempts,r.duration,(r.thumbnail_key IS NOT NULL) AS has_thumbnail FROM assets a LEFT JOIN jobs j ON j.asset_id=a.id LEFT JOIN renditions r ON r.asset_id=a.id WHERE a.content_id=$1 ORDER BY a.created_at DESC`,[id]))
+ res.json(await query(`SELECT a.id,j.state,j.attempts,r.duration,(r.thumbnail_key IS NOT NULL) AS has_thumbnail FROM assets a LEFT JOIN jobs j ON j.asset_id=a.id LEFT JOIN renditions r ON r.asset_id=a.id WHERE a.content_id=$1 ORDER BY a.id DESC`,[id]))
 })
 api.get('/subscription',async(req,res)=>{
   const [subscription]=await query('SELECT s.state,s.expires_at,e.enabled FROM subscriptions s JOIN entitlements e USING(account_id) WHERE s.account_id=$1',[req.user.id])

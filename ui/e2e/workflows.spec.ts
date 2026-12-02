@@ -59,3 +59,9 @@ for (const [role,nav,heading] of [
     await expect(page.getByRole('heading',{name:heading,exact:true})).toBeVisible()
   })
 }
+test('title URLs are deep-linkable and browser Back restores discovery',async({page})=>{
+ await page.goto('/');await page.getByLabel('Email').fill('viewer@streamsphere.test');await page.getByLabel('Password').fill(password);await page.getByRole('button',{name:'Sign in'}).click()
+ await expect(page.getByRole('heading',{name:'Explore the collection'})).toBeVisible()
+ await page.getByRole('button',{name:/Blue Hour Nature/}).first().click();await expect(page).toHaveURL(/\/title\/[0-9a-f-]+$/);await expect(page.getByRole('heading',{name:'Blue Hour'})).toBeVisible()
+ const titleUrl=page.url();await page.reload();await expect(page.getByRole('heading',{name:'Blue Hour'})).toBeVisible();await page.goBack();await expect(page.getByRole('heading',{name:'Explore the collection'})).toBeVisible();await page.goto(titleUrl);await expect(page.getByRole('heading',{name:'Blue Hour'})).toBeVisible()
+})
