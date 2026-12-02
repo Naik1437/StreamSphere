@@ -1984,6 +1984,74 @@
           }
         }
       }
+    },
+    "/paddle/config": {
+      "get": {
+        "summary": "GET /paddle/config",
+        "description": "Returns sandbox Paddle.js checkout configuration to an authenticated account. Never returns the server API key or webhook secret.",
+        "responses": {
+          "200": {
+            "description": "Sandbox client configuration"
+          },
+          "401": {
+            "description": "Sign in required"
+          },
+          "503": {
+            "description": "Paddle sandbox not configured"
+          }
+        }
+      }
+    },
+    "/webhooks/paddle": {
+      "post": {
+        "summary": "POST /webhooks/paddle",
+        "description": "Paddle sandbox webhook. Verifies Paddle-Signature over timestamp + colon + exact raw JSON body before idempotent subscription/entitlement updates.",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Paddle-Signature",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Paddle ts=<unix>;h1=<HMAC-SHA256 hex> signature"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "event_id",
+                  "event_type",
+                  "data"
+                ],
+                "properties": {
+                  "event_id": {
+                    "type": "string"
+                  },
+                  "event_type": {
+                    "type": "string"
+                  },
+                  "data": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Event accepted or duplicate ignored"
+          },
+          "400": {
+            "description": "Invalid signature or event payload"
+          }
+        }
+      }
     }
   }
 }

@@ -861,6 +861,49 @@
         "url": "{{baseUrl}}/editor/content/{{content}}/assets",
         "description": "Requires the appropriate authenticated role/session."
       }
+    },
+    {
+      "name": "Paddle sandbox client configuration",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/paddle/config",
+        "description": "Authenticated. Returns Paddle.js sandbox token and checkout return settings; never returns the server API key or webhook secret."
+      }
+    },
+    {
+      "name": "Paddle sandbox webhook (signed raw JSON)",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const secret = pm.collectionVariables.get('paddleWebhookSecret');",
+              "if (!secret) throw new Error('Set paddleWebhookSecret in the local Postman environment.');",
+              "const ts = Math.floor(Date.now() / 1000);",
+              "const raw = pm.request.body.raw;",
+              "const h1 = CryptoJS.HmacSHA256(`${ts}:${raw}`, secret).toString();",
+              "pm.request.headers.upsert({key:'Paddle-Signature', value:`ts=${ts};h1=${h1}`});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/webhooks/paddle",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"event_id\": \"evt_{{$guid}}\",\n  \"event_type\": \"subscription.activated\",\n  \"occurred_at\": \"{{$isoTimestamp}}\",\n  \"data\": {\n    \"id\": \"sub_01abcdefghijklmnopqrstuvwxyz\",\n    \"status\": \"active\",\n    \"customer_id\": \"ctm_01abcdefghijklmnopqrstuvwxyz\",\n    \"custom_data\": { \"account_id\": \"{{accountId}}\" },\n    \"current_billing_period\": { \"starts_at\": \"{{$isoTimestamp}}\", \"ends_at\": \"2027-01-01T00:00:00Z\" }\n  }\n}"
+        },
+        "description": "This is a signed synthetic webhook exercise, not a completed sandbox checkout. Set paddleWebhookSecret and accountId only in a local Postman environment."
+      }
     }
   ]
 }

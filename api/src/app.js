@@ -16,6 +16,7 @@ import catalogRoutes from './routes/catalog.js'
 import contentRoutes from './routes/content.js'
 import jobRoutes from './routes/jobs.js'
 import recommendationRoutes from './routes/recommendations.js'
+import { applyPaddleEvent, validPaddleSignature } from './paddle.js'
 
 export const app = express()
 const api = express.Router()
@@ -40,6 +41,13 @@ app.post('/api/v1/webhooks/stripe',expressRaw.raw({type:'application/json',limit
   await applyPaymentEvent(event)
   res.json({received:true})
 })
+app.post('/api/v1/webhooks/paddle',expressRaw.raw({type:'application/json',limit:'128kb'}),async(req,res)=>{
+  if(!validPaddleSignature(req.body,req.get('paddle-signature')))throw failure(400,'Paddle webhook signature is invalid.')
+  let event
+  try{event=JSON.parse(req.body.toString('utf8'))}catch{throw failure(400,'Paddle webhook payload is invalid.')}
+  await applyPaddleEvent(event)
+  res.json({received:true})
+})
 app.use(express.json({limit:'32kb'}))
 app.use('/api/v1',api)
 api.use(healthRoutes)
@@ -56,7 +64,7 @@ app.use((_req,_res,next)=>next(failure(404,'Endpoint unavailable.')))
 app.use((error,req,res,next)=>{
   if (res.headersSent) return next(error)
   const status=error.code==='LIMIT_FILE_SIZE' || error.type==='entity.too.large' ? 413 : error instanceof multer.MulterError || error instanceof z.ZodError || error.type==='entity.parse.failed' ? 400 : error.code==='23505' ? 409 : error.httpStatus || 500
-  if (status>=500) console.error(JSON.stringify({requestId:res.get('X-Request-Id'),type:error.code || error.name}))
+  if (status>=500) console.error(JSON.stringify({requestId:res.get('X-Request-Id'),type:error.code || error.name,...(error.providerCode?{providerCode:error.providerCode,providerStatus:error.providerStatus}:{})}))
   res.status(status).json({error:error.httpStatus ? error.message : ({
     400:'Check the supplied fields and try again.',409:'That record already exists.',413:'The request is too large.'
   }[status] || 'The service could not complete this request.'),requestId:res.get('X-Request-Id')})

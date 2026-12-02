@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { db, transaction } from '../db.js'
 import { failure } from '../security.js'
 import { applyPaymentEvent, deliverEmail, startCheckout, validPaymentSignature } from '../integrations.js'
+import { cancelPaddleSubscription, createPaddleCheckout, paddleClientConfig, paddleEnabled } from '../paddle.js'
 
 const routes=express.Router()
 const query=(sql,params)=>db.query(sql,params).then(result=>result.rows)
@@ -13,10 +14,14 @@ routes.get('/subscription',async(req,res)=>{
   if(!subscription)throw failure(404,'Subscription unavailable.')
   res.json(subscription)
 })
+routes.get('/paddle/config',async(_req,res)=>res.json(paddleClientConfig()))
 routes.post('/subscription/cancel',async(req,res)=>{
+  const [current]=await query('SELECT provider,provider_subscription_id FROM subscriptions WHERE account_id=$1 AND state=$2 AND expires_at>now()',[req.user.id,'active'])
+  if(current?.provider==='paddle'&&current.provider_subscription_id) await cancelPaddleSubscription(current.provider_subscription_id)
   await transaction(async client=>{
     const {rows:[row]}=await client.query("UPDATE subscriptions SET state='canceled' WHERE account_id=$1 AND state='active' AND expires_at>now() RETURNING account_id",[req.user.id])
     if(!row)throw failure(409,'There is no active subscription to cancel.')
+    await client.query('UPDATE entitlements SET enabled=false WHERE account_id=$1',[req.user.id])
     await client.query('DELETE FROM playback_sessions WHERE account_id=$1',[req.user.id])
     await client.query('INSERT INTO audit_events(actor_id,action,target_id) VALUES($1,$2,$3)',[req.user.id,'cancel_subscription',req.user.id])
   })
@@ -26,6 +31,7 @@ routes.post('/subscription/cancel',async(req,res)=>{
 })
 routes.post('/subscription/checkout',async(req,res)=>{
   const key=req.get('Idempotency-Key');if(!key||key.length>100)throw failure(400,'Idempotency-Key header is required.')
+  if(paddleEnabled())return res.json({provider:'paddle',...await createPaddleCheckout(req.user.id,key)})
   res.json({url:await startCheckout(req.user.id,req.user.email,key)})
 })
 routes.post('/subscription/dev-checkout',async(req,res)=>{

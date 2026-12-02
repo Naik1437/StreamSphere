@@ -1,5 +1,6 @@
 'use client'
-import { FormEvent, useRef, useState } from 'react'
+import { FormEvent, useCallback, useEffect, useRef, useState } from 'react'
+import Script from 'next/script'
 import { usePathname, useRouter } from 'next/navigation'
 import Image from 'next/image'
 import Link from 'next/link'
@@ -16,6 +17,9 @@ type Catalog={items:Title[];categories:string[];next:boolean}
 type Playback={id:string;url:string;seconds:number}
 type Playlist={id:string;name:string;items:{id:string;title:string}[]}
 type Job={id:string;title:string;state:string;attempts:number;error?:string}
+type PaddleEvent={name:string}
+type PaddleSDK={Environment:{set:(environment:'sandbox')=>void};Initialize:(options:{token:string;eventCallback:(event:PaddleEvent)=>void})=>void;Checkout:{open:(options:{transactionId:string;settings:{displayMode:'overlay';theme:'light';successUrl:string;}})=>void}}
+declare global { interface Window { Paddle?:PaddleSDK; __streamSpherePaddleReady?:boolean } }
 class RequestError extends Error {
   constructor(message:string, readonly status:number){super(message)}
 }
@@ -53,8 +57,12 @@ function StreamSphere(){
   const [notice,setNotice]=useState('')
   const [error,setError]=useState('')
   const [busy,setBusy]=useState(false)
+  const [paddleScriptReady,setPaddleScriptReady]=useState(false)
   const lastSave=useRef(0)
   const video=useRef<HTMLVideoElement>(null)
+  const paddleBaseline=useRef('')
+  const paddleInitialized=useRef(false)
+  const paddleConfig=useQuery({queryKey:['paddle-config'],enabled:!!me.data,queryFn:()=>request<{environment:'sandbox';clientToken:string;successUrl:string;}>('/paddle/config'),retry:false,staleTime:Infinity})
   const catalog=useQuery({queryKey:['catalog',search,category,page],enabled:!!me.data,queryFn:()=>request<Catalog>('/catalog?'+new URLSearchParams({search,category,page:String(page)}))})
   const lists=useQuery({queryKey:['playlists'],enabled:!!me.data && (view==='Playlists'||!!titlePath),queryFn:()=>request<Playlist[]>('/playlists')})
   const staff=useQuery({queryKey:['staff'],enabled:!!me.data && view==='Studio',queryFn:()=>request<Title[]>('/editor/content')})
@@ -65,6 +73,31 @@ function StreamSphere(){
   const devices=useQuery({queryKey:['devices'],enabled:!!me.data&&view==='Devices',queryFn:()=>request<{id:string;current:boolean;revoked_at:string|null;created_at:string}[]>('/devices')})
   const deepTitle=useQuery({queryKey:['title',pathname],enabled:!!me.data&&pathname.startsWith('/title/'),queryFn:()=>request<Title>('/catalog/'+pathname.split('/')[2])})
   const title=titlePath?deepTitle.data:undefined
+  const refetchMe=me.refetch
+  const verifyPaddleSubscription=useCallback(async()=>{
+    setNotice('Checkout completed. Confirming your subscription with Paddle…')
+    for(let attempt=0;attempt<20;attempt++){
+      try{
+        const fresh=await request<Me>('/me')
+        const expires=fresh.subscription?.expires_at||''
+        if(fresh.subscription?.state==='active'&&expires&&(!paddleBaseline.current||Date.parse(expires)>Date.parse(paddleBaseline.current))){
+          paddleBaseline.current=expires;await refetchMe();await cache.invalidateQueries();setNotice('Paddle confirmed your active subscription.');return
+        }
+      }catch{}
+      await new Promise(resolve=>setTimeout(resolve,1000))
+    }
+    setError('Checkout returned, but the verified subscription update is still pending. Refresh your account shortly.')
+  },[refetchMe,cache])
+  useEffect(()=>{
+    if(!paddleScriptReady||!paddleConfig.data||!window.Paddle||paddleInitialized.current)return
+    window.Paddle.Environment.set('sandbox')
+    window.Paddle.Initialize({token:paddleConfig.data.clientToken,eventCallback:event=>{
+      if(event.name==='checkout.completed')void verifyPaddleSubscription()
+      else if(event.name==='checkout.closed')setNotice('Paddle checkout closed.')
+      else if(event.name==='checkout.error')setError('Paddle checkout could not be completed. Try again.')
+    }})
+    paddleInitialized.current=true
+  },[paddleScriptReady,paddleConfig.data,verifyPaddleSubscription])
   async function action(run:()=>Promise<unknown>, success=''){
     setBusy(true);setError('');setNotice('')
     try{await run();setNotice(success)}
@@ -82,6 +115,7 @@ function StreamSphere(){
   const cards=catalog.data?.items || []
   const featured=cards[0]
   return <>
+    <Script src="https://cdn.paddle.com/paddle/v2/paddle.js" strategy="afterInteractive" onLoad={()=>setPaddleScriptReady(true)} onError={()=>setError('Paddle checkout could not load. Check your connection and retry.')}/>
     <a className="skip" href="#main">Skip to content</a>
     <header><Link className="wordmark" href="/discover">Stream<span>Sphere</span></Link>{me.data && <nav aria-label="Main navigation">{['Discover','Playlists','History','Devices','Account',...staffViews].map(item=><button key={item} aria-current={view===item?'page':undefined} onClick={()=>navigate(item)}>{item}</button>)}</nav>}</header>
     <main id="main">
@@ -119,7 +153,7 @@ function StreamSphere(){
         <QueryStatus query={lists} empty="You have no playlists yet."/>
         {lists.data?.map(list=><article className="panel" key={list.id}><h2>{list.name}</h2><form className="inline" onSubmit={event=>{const values=data(event);void action(async()=>{await request('/playlists/'+list.id,'PATCH',{name:values.get('name')});await lists.refetch()},'Playlist renamed.')}}><label>New name<input name="name" defaultValue={list.name} required maxLength={80}/></label><button disabled={busy}>Rename</button><button type="button" disabled={busy} onClick={()=>action(async()=>{await request('/playlists/'+list.id,'DELETE');await lists.refetch()},'Playlist deleted.')}>Delete playlist</button></form>
         {list.items.length===0 && <p>No films in this playlist.</p>}{list.items.map(item=><div className="row" key={item.id}><span>{item.title}</span><button disabled={busy} onClick={()=>action(async()=>{await request('/playlists/'+list.id+'/items/'+item.id,'DELETE');await lists.refetch()},'Film removed.')}>Remove</button></div>)}</article>)}</section>
-      : view==='Account' ? <section className="shelf"><h1>Account</h1><article className="panel"><p>{me.data.email}</p><p>Role · {me.data.role}</p><p>Subscription · {me.data.subscription?.state||'None'}</p>{me.data.subscription && <p>Expires · {new Date(me.data.subscription.expires_at).toLocaleDateString()}</p>}<button disabled={busy||me.data.subscription?.state!=='active'} onClick={()=>action(async()=>{await request('/subscription/cancel','POST');await me.refetch();await cache.invalidateQueries()},'Subscription canceled at the end of its current term.')}>Cancel subscription</button> <button disabled={busy} onClick={()=>action(async()=>{const key=renewalKey||crypto.randomUUID();setRenewalKey(key);await request('/subscription/dev-checkout','POST',undefined,{'Idempotency-Key':key});setRenewalKey('');await me.refetch()},'Sandbox subscription renewed.')}>Renew sandbox subscription</button> <button disabled={busy} onClick={()=>action(async()=>{const key=renewalKey||crypto.randomUUID();setRenewalKey(key);const checkout=await request<{url:string}>('/subscription/checkout','POST',undefined,{'Idempotency-Key':key});window.location.assign(checkout.url)})}>Stripe sandbox checkout</button> <button onClick={()=>action(async()=>{await request('/logout','POST');cache.removeQueries();navigate('Discover');await me.refetch()})} disabled={busy}>Sign out</button></article></section>
+      : view==='Account' ? <section className="shelf"><h1>Account</h1><article className="panel"><p>{me.data.email}</p><p>Role · {me.data.role}</p><p>Subscription · {me.data.subscription?.state||'None'}</p>{me.data.subscription && <p>Expires · {new Date(me.data.subscription.expires_at).toLocaleDateString()}</p>}<button disabled={busy||me.data.subscription?.state!=='active'} onClick={()=>action(async()=>{await request('/subscription/cancel','POST');await me.refetch();await cache.invalidateQueries()},'Subscription canceled.')}>Cancel subscription</button> {me.data.subscription?.state==='active'?<p>Recurring subscription renewals are managed by the payment provider.</p>:<button className="primary" disabled={busy||!!paddleConfig.isPending} onClick={()=>action(async()=>{const key=renewalKey||crypto.randomUUID();setRenewalKey(key);const checkout=await request<{provider?:string;transactionId?:string;url?:string}>('/subscription/checkout','POST',undefined,{'Idempotency-Key':key});if(checkout.provider==='paddle'){if(!window.Paddle||!paddleConfig.data)throw new Error('Paddle checkout is still loading. Try again.');paddleBaseline.current=me.data?.subscription?.expires_at||'';window.Paddle.Checkout.open({transactionId:checkout.transactionId!,settings:{displayMode:'overlay',theme:'light',successUrl:paddleConfig.data.successUrl}});setRenewalKey('');return}if(checkout.url)window.location.assign(checkout.url);else throw new Error('Checkout could not be opened.')})}>{me.data.subscription?'Renew with Paddle sandbox':'Subscribe with Paddle sandbox'}</button>}{!paddleConfig.data&&<button disabled={busy} onClick={()=>action(async()=>{const key=renewalKey||crypto.randomUUID();setRenewalKey(key);const checkout=await request<{url:string}>('/subscription/checkout','POST',undefined,{'Idempotency-Key':key});if(checkout.url)window.location.assign(checkout.url)})}>Stripe sandbox checkout</button>} <button onClick={()=>action(async()=>{await request('/logout','POST');cache.removeQueries();navigate('Discover');await me.refetch()})} disabled={busy}>Sign out</button></article></section>
       : view==='Studio' ? <section className="shelf"><h1>Content studio</h1><form className="panel" onSubmit={event=>{event.preventDefault();const form=event.currentTarget;const parsed=contentSchema.safeParse(Object.fromEntries(new FormData(form)));if(!parsed.success){setError(parsed.error.issues[0]?.message||'Check the content details.');return}void action(async()=>{await request('/editor/content','POST',parsed.data);form.reset();await staff.refetch()},'Draft created.')}}><h2>Create a draft</h2><label>Title<input name="title" required maxLength={120}/></label><label>Category<input name="category" required maxLength={50}/></label><label>Description<textarea name="description" required maxLength={2000}/></label><button type="submit" className="primary" disabled={busy}>Create draft</button></form>
         <QueryStatus query={staff} empty="No content yet."/>
         {staff.data?.map(item=><article className="panel" key={item.id}><div className="row"><div><h2>{item.title}</h2><p>{item.published?'Published':'Draft'}</p></div><button disabled={busy} onClick={()=>action(async()=>{await request('/editor/content/'+item.id,'PATCH',{published:!item.published});await staff.refetch();await catalog.refetch()},item.published?'Unpublished.':'Published.')}>{item.published?'Unpublish':'Publish'}</button></div><AssetInfo id={item.id}/><form className="inline" onSubmit={event=>{const values=data(event);void action(async()=>{await request('/editor/content/'+item.id,'PATCH',contentSchema.parse(Object.fromEntries(values)));await staff.refetch()},'Metadata saved.')}}><label>Edit title<input name="title" defaultValue={item.title} required maxLength={120}/></label><label>Category<input name="category" defaultValue={item.category} required maxLength={50}/></label><label>Description<textarea name="description" defaultValue={item.description} required maxLength={2000}/></label><button disabled={busy}>Save metadata</button></form><form className="inline" onSubmit={event=>{const values=data(event);void action(async()=>{setUploadPercent(0);await uploadWithProgress('/editor/content/'+item.id+'/upload',values,setUploadPercent);await staff.refetch()},'Upload accepted for processing.')}}><label>Upload media<input name="media" type="file" accept="video/mp4,video/quicktime,video/webm" required/></label><button disabled={busy}>Upload</button>{busy&&uploadPercent>0&&<progress aria-label="Upload progress" max={100} value={uploadPercent}>{uploadPercent}%</progress>}</form></article>)}</section>

@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHmac, createHash } from 'node:crypto'
 import { deliverEmail, startCheckout, validPaymentSignature } from '../src/integrations.js'
+import { validPaddleSignature } from '../src/paddle.js'
 
 test('email sandbox request is authenticated, bounded and retried on transient failure',async()=>{
   const previous={token:process.env.MAILTRAP_TOKEN,inbox:process.env.MAILTRAP_INBOX_ID,fetch:globalThis.fetch}
@@ -76,4 +77,18 @@ test('Stripe webhook signature accepts exact bytes and rejects tampering',()=>{
     assert.equal(validPaymentSignature(raw,signature),true)
     assert.equal(validPaymentSignature(Buffer.concat([raw,Buffer.from(' ')]),signature),false)
   } finally { if(previous===undefined) delete process.env.PAYMENT_WEBHOOK_SECRET;else process.env.PAYMENT_WEBHOOK_SECRET=previous }
+})
+
+test('Paddle webhook verifies raw body, five-minute timestamp, and constant-time signature',()=>{
+  const previous=process.env.PADDLE_WEBHOOK_SECRET
+  process.env.PADDLE_WEBHOOK_SECRET='sandbox-paddle-notification-secret'
+  try{
+    const raw=Buffer.from('{"event_id":"evt_paddle_test","event_type":"subscription.activated","data":{"status":"active"}}')
+    const timestamp=Math.floor(Date.now()/1000)
+    const digest=createHmac('sha256',process.env.PADDLE_WEBHOOK_SECRET).update(`${timestamp}:`).update(raw).digest('hex')
+    const header=`ts=${timestamp};h1=${digest}`
+    assert.equal(validPaddleSignature(raw,header),true)
+    assert.equal(validPaddleSignature(Buffer.concat([raw,Buffer.from(' ')]),header),false)
+    assert.equal(validPaddleSignature(raw,`ts=${timestamp-301};h1=${digest}`),false)
+  }finally{if(previous===undefined)delete process.env.PADDLE_WEBHOOK_SECRET;else process.env.PADDLE_WEBHOOK_SECRET=previous}
 })
