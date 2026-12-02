@@ -23,6 +23,13 @@ test('private thumbnail, device, support and renewal routes require an authentic
   await request(app).get('/api/v1/support/accounts?search=viewer&page=1').expect(401)
   await request(app).post('/api/v1/subscription/checkout').expect(401)
 })
+test('authenticated route modules keep profile, refresh, logout, devices and role administration protected',async()=>{
+  await request(app).get('/api/v1/me').expect(401)
+  await request(app).post('/api/v1/refresh').expect(401)
+  await request(app).post('/api/v1/logout').expect(401)
+  await request(app).delete('/api/v1/devices/6bb10ace-794b-4969-a5a2-a78f39c135c5').expect(401)
+  await request(app).patch('/api/v1/admin/accounts/6bb10ace-794b-4969-a5a2-a78f39c135c5').send({role:'admin'}).expect(401)
+})
 test('cross-origin write is rejected',async()=>{
   await request(app).post('/api/v1/login').set('Sec-Fetch-Site','cross-site').send({}).expect(403)
 })

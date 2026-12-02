@@ -45,6 +45,7 @@ test('sign in, filter titles, play protected media, and resume after reload',asy
 })
 
 for (const [role,nav,heading] of [
+  ['viewer','Discover','Explore the collection'],
   ['editor','Studio','Content studio'],
   ['operations','Operations','Media operations'],
   ['support','Accounts','Subscription support'],
@@ -57,6 +58,7 @@ for (const [role,nav,heading] of [
     await page.getByRole('button',{name:'Sign in'}).click()
     await page.getByRole('navigation').getByRole('button',{name:nav,exact:true}).click()
     await expect(page.getByRole('heading',{name:heading,exact:true})).toBeVisible()
+    await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBeTruthy()
   })
 }
 test('title URLs are deep-linkable and browser Back restores discovery',async({page})=>{
@@ -64,6 +66,9 @@ test('title URLs are deep-linkable and browser Back restores discovery',async({p
  await expect(page.getByRole('heading',{name:'Explore the collection'})).toBeVisible()
  await page.getByRole('button',{name:/Blue Hour Nature/}).first().click();await expect(page).toHaveURL(/\/title\/[0-9a-f-]+$/);await expect(page.getByRole('heading',{name:'Blue Hour'})).toBeVisible()
  const titleUrl=page.url();await page.reload();await expect(page.getByRole('heading',{name:'Blue Hour'})).toBeVisible();await page.goBack();await expect(page.getByRole('heading',{name:'Explore the collection'})).toBeVisible();await page.goto(titleUrl);await expect(page.getByRole('heading',{name:'Blue Hour'})).toBeVisible()
+})
+test('sign-in validation reports bad credentials accessibly',async({page})=>{
+ await page.goto('/');await page.getByLabel('Email').fill('viewer@streamsphere.test');await page.getByLabel('Password').fill('incorrect-password');await page.getByRole('button',{name:'Sign in'}).click();await expect(page.locator('p.alert')).toContainText('incorrect')
 })
 test('authenticated history and device screens load from API and show private artwork',async({page})=>{
  await page.goto('/');await page.getByLabel('Email').fill('viewer@streamsphere.test');await page.getByLabel('Password').fill(password);await page.getByRole('button',{name:'Sign in'}).click()
