@@ -29,7 +29,7 @@ test('sign in, filter titles, play protected media, and resume after reload',asy
   await page.screenshot({path:info.outputPath('discovery.png'),fullPage:true})
   await page.getByLabel('Search titles').fill('Blue Hour')
   await page.getByRole('button',{name:'Search',exact:true}).click()
-  await page.getByRole('button',{name:/Blue Hour Nature/}).click()
+  await page.getByRole('button',{name:/Blue Hour Nature/}).first().click()
   await expect(page.getByRole('heading',{name:'Blue Hour'})).toBeVisible()
   await page.getByRole('button',{name:/Play film|Resume playback/}).click()
   const video=page.locator('video')
@@ -134,7 +134,7 @@ test('editor uploads a valid video that FFmpeg processes, publishes it, and a vi
  await page.screenshot({path:info.outputPath('studio-ready.png'),fullPage:false})
  const viewerContext=await browser.newContext(),viewer=await viewerContext.newPage()
  try{
-  await login(viewer,'viewer');await viewer.getByLabel('Search titles').fill(title);await viewer.getByRole('button',{name:'Search',exact:true}).click();await viewer.getByRole('button',{name:new RegExp(title)}).click()
+  await login(viewer,'viewer');await viewer.getByLabel('Search titles').fill(title);await viewer.getByRole('button',{name:'Search',exact:true}).click();await viewer.getByRole('button',{name:new RegExp(title)}).first().click()
   await viewer.getByRole('button',{name:/Play film|Resume playback/}).click()
   const video=viewer.locator('video');await video.evaluate((element:HTMLVideoElement)=>{element.muted=true;return element.play()})
   await expect.poll(()=>video.evaluate((element:HTMLVideoElement)=>element.currentTime),{timeout:15000}).toBeGreaterThan(1)
