@@ -2,6 +2,24 @@ import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 const password=process.env.DEMO_PASSWORD || readFileSync('.env','utf8').match(/^DEMO_PASSWORD=(.+)$/m)?.[1].trim() || ''
 test.afterEach(async({page})=>{await page.request.post('/api/v1/logout').catch(()=>undefined)})
+// Paddle-configured stacks hide the local renewal shortcut and use the Paddle overlay (not exercised: no real or sandbox payment is made in E2E).
+// Renewal idempotency is then proven server-side through the non-production sandbox endpoint with a repeated Idempotency-Key.
+async function renewInSandbox(page:import('@playwright/test').Page){
+ await page.getByRole('navigation').getByRole('button',{name:'Account'}).click()
+ const panel=page.locator('article.panel');await expect(panel).toContainText('Subscription ·')
+ if((await page.request.get('/api/v1/paddle/config')).ok()){
+  await expect(page.getByRole('button',{name:'Renew sandbox subscription'})).toHaveCount(0)
+  await expect(panel).toContainText(/Recurring subscription renewals are managed by the payment provider|with Paddle sandbox/)
+  const headers={'Idempotency-Key':'e2e-renewal-'+Date.now()}
+  const first=await page.request.post('/api/v1/subscription/dev-checkout',{headers});expect(first.status()).toBe(200)
+  const second=await page.request.post('/api/v1/subscription/dev-checkout',{headers});expect(second.status()).toBe(200)
+  const [a,b]=[await first.json(),await second.json()];expect(a.state).toBe('active');expect(b.expires_at).toBe(a.expires_at)
+  expect((await page.request.post('/api/v1/subscription/dev-checkout')).status()).toBe(400)
+  await page.reload();await page.getByRole('navigation').getByRole('button',{name:'Account'}).click();await expect(page.locator('article.panel')).toContainText('Subscription · active')
+ }else{
+  await page.getByRole('button',{name:'Renew sandbox subscription'}).click();await expect(page.getByRole('status')).toContainText('Sandbox subscription renewed.');await expect(page.locator('article.panel')).toContainText('active')
+ }
+}
 
 test('sign-in controls have labels and a visible keyboard focus order',async({page})=>{
   await page.goto('/')
@@ -98,7 +116,7 @@ test('viewer renewal is idempotent and device revocation invalidates its session
  const secondContext=await browser.newContext(),secondPage=await secondContext.newPage()
  try{
   await secondPage.goto(new URL(page.url()).origin);await secondPage.getByLabel('Email').fill('viewer@streamsphere.test');await secondPage.getByLabel('Password').fill(password);await secondPage.getByRole('button',{name:'Sign in'}).click();await expect(secondPage.getByRole('heading',{name:'Explore the collection'})).toBeVisible()
-  await page.getByRole('navigation').getByRole('button',{name:'Account'}).click();await page.getByRole('button',{name:'Renew sandbox subscription'}).click();await expect(page.getByRole('status')).toContainText('Sandbox subscription renewed.')
+  await renewInSandbox(page)
   await page.getByRole('navigation').getByRole('button',{name:'Devices'}).click();const revoke=page.getByRole('button',{name:'Sign out device'}).first();await expect(revoke).toBeVisible();await revoke.click();await expect(page.getByRole('status')).toContainText('Device signed out.')
   await expect((await secondPage.request.get(new URL('/api/v1/me',page.url()).href)).status()).toBe(401)
  }finally{await secondContext.close()}
@@ -111,7 +129,7 @@ test('editor upload reports byte progress while the API accepts a synthetic fail
  await card.getByLabel('Upload media').setInputFiles({name:'synthetic-failure.mp4',mimeType:'video/mp4',buffer:bytes});await card.getByRole('button',{name:'Upload',exact:true}).click();await expect(card.getByRole('progressbar',{name:'Upload progress'})).toBeVisible();await expect(page.getByRole('status')).toContainText('Upload accepted for processing.',{timeout:30000})
 })
 test('viewer can renew in the development payment sandbox',async({page})=>{
- await page.goto('/');await page.getByLabel('Email').fill('viewer@streamsphere.test');await page.getByLabel('Password').fill(password);await page.getByRole('button',{name:'Sign in'}).click();await page.getByRole('navigation').getByRole('button',{name:'Account'}).click();await page.getByRole('button',{name:'Renew sandbox subscription'}).click();await expect(page.getByRole('status')).toContainText('Sandbox subscription renewed.');await expect(page.locator('article.panel')).toContainText('active')
+ await page.goto('/');await page.getByLabel('Email').fill('viewer@streamsphere.test');await page.getByLabel('Password').fill(password);await page.getByRole('button',{name:'Sign in'}).click();await renewInSandbox(page)
 })
 test('viewer can create and remove a playlist with a real title',async({page})=>{
  await page.goto('/');await page.getByLabel('Email').fill('viewer@streamsphere.test');await page.getByLabel('Password').fill(password);await page.getByRole('button',{name:'Sign in'}).click();await page.getByRole('navigation').getByRole('button',{name:'Playlists'}).click();const name='Prompt 2 playlist '+Date.now();await page.getByLabel('Playlist name').fill(name);await page.getByRole('button',{name:'Create playlist'}).click();await expect(page.getByRole('heading',{name,exact:true})).toBeVisible()
