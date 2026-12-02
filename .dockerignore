@@ -1,0 +1,9 @@
+.git
+.streamsphere
+node_modules
+**/node_modules
+**/.next
+.env
+.env.*
+*.docx
+AGENTS.md

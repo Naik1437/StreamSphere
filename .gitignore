@@ -1,0 +1,17 @@
+*.docx
+/*.tmp
+.env
+.env.*
+!.env.example
+AGENTS.md
+ASSESSMENT_MATRIX.md
+PROJECT_STATUS.md
+node_modules/
+.next/
+__pycache__/
+.venv/
+.pytest_cache/
+coverage/
+test-results/
+playwright-report/
+.streamsphere/

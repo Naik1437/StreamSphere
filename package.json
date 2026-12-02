@@ -1,0 +1,22 @@
+{
+  "name": "streamsphere",
+  "private": true,
+  "workspaces": [
+    "api",
+    "ui"
+  ],
+  "scripts": {
+    "test": "npm run test:api && npm run test:worker && npm run test:analytics",
+    "build": "npm run build -w ui",
+    "playwright": "playwright test",
+    "test:api": "npm test -w api",
+    "test:worker": "docker compose exec -T worker python -m unittest test_worker",
+    "test:analytics": "docker compose exec -T analytics pytest -q"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2"
+  }
+}

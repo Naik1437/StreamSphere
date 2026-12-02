@@ -1,0 +1,824 @@
+{
+  "info": {
+    "name": "StreamSphere",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:41414/api/v1"
+    },
+    {
+      "key": "demoPassword",
+      "value": ""
+    },
+    {
+      "key": "id",
+      "value": ""
+    },
+    {
+      "key": "content",
+      "value": ""
+    },
+    {
+      "key": "accountId",
+      "value": ""
+    },
+    {
+      "key": "stripeSignature",
+      "value": "t=timestamp,v1=signature"
+    },
+    {
+      "key": "stripeWebhookSecret",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Stripe sandbox webhook (verified raw body)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Stripe-Signature", "value": "{{stripeSignature}}" }
+        ],
+        "url": "{{baseUrl}}/webhooks/stripe",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"id\": \"evt_{{$guid}}\",\n  \"type\": \"customer.subscription.updated\",\n  \"data\": { \"object\": {} }\n}"
+        },
+        "description": "Set the collection variable stripeWebhookSecret to the sandbox webhook secret. The pre-request script signs the exact raw body and a fresh timestamp; never use a live secret."
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const secret = pm.collectionVariables.get('stripeWebhookSecret');",
+              "if (!secret) throw new Error('Set the Stripe sandbox webhook secret first.');",
+              "const timestamp = Math.floor(Date.now() / 1000).toString();",
+              "const signature = CryptoJS.HmacSHA256(timestamp + '.' + pm.request.body.raw, secret).toString(CryptoJS.enc.Hex);",
+              "pm.variables.set('stripeSignature', 't=' + timestamp + ',v1=' + signature);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Sign in",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"viewer@streamsphere.test\",\n  \"password\": \"{{demoPassword}}\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Liveness",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/health"
+      }
+    },
+    {
+      "name": "PostgreSQL readiness",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/ready"
+      }
+    },
+    {
+      "name": "Account and subscription",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/me"
+      }
+    },
+    {
+      "name": "Rotate active session",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": "{{baseUrl}}/refresh"
+      }
+    },
+    {
+      "name": "Revoke device session",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": "{{baseUrl}}/logout"
+      }
+    },
+    {
+      "name": "List published titles",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/catalog"
+      }
+    },
+    {
+      "name": "Read published title",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/catalog/{{id}}"
+      }
+    },
+    {
+      "name": "Read viewing history",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/history"
+      }
+    },
+    {
+      "name": "List studio titles",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/editor/content"
+      }
+    },
+    {
+      "name": "Create draft",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/editor/content",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"A new film\",\n  \"category\": \"Nature\",\n  \"description\": \"Original test film\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Set publication state",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/editor/content/{{id}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"published\": true\n}"
+        }
+      }
+    },
+    {
+      "name": "Upload media and queue processing",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": "{{baseUrl}}/editor/content/{{id}}/upload",
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "media",
+              "type": "file",
+              "src": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "List processing jobs",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/jobs"
+      }
+    },
+    {
+      "name": "Retry terminal job",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": "{{baseUrl}}/jobs/{{id}}/retry"
+      }
+    },
+    {
+      "name": "List owned playlists",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/playlists"
+      }
+    },
+    {
+      "name": "Create playlist",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/playlists",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Evening collection\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Rename owned playlist",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/playlists/{{id}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Evening collection\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Delete owned playlist",
+      "request": {
+        "method": "DELETE",
+        "header": [],
+        "url": "{{baseUrl}}/playlists/{{id}}"
+      }
+    },
+    {
+      "name": "Add published title to playlist",
+      "request": {
+        "method": "PUT",
+        "header": [],
+        "url": "{{baseUrl}}/playlists/{{id}}/items/{{content}}"
+      }
+    },
+    {
+      "name": "Remove title from playlist",
+      "request": {
+        "method": "DELETE",
+        "header": [],
+        "url": "{{baseUrl}}/playlists/{{id}}/items/{{content}}"
+      }
+    },
+    {
+      "name": "Create device-bound playback session",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": "{{baseUrl}}/playback/{{content}}"
+      }
+    },
+    {
+      "name": "Stream authorized media",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/media/{{id}}"
+      }
+    },
+    {
+      "name": "Persist watch position",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/playback/{{id}}/progress",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"seconds\": 3\n}"
+        }
+      }
+    },
+    {
+      "name": "Recommend titles",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/recommendations"
+      }
+    },
+    {
+      "name": "List accounts and entitlements",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/support/accounts"
+      }
+    },
+    {
+      "name": "Grant or expire entitlement",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/support/accounts/{{id}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"enabled\": true\n}"
+        }
+      }
+    },
+    {
+      "name": "Change account role",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/admin/accounts/{{id}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"role\": \"editor\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Register viewer",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/register",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"new-viewer@streamsphere.test\",\n  \"password\": \"{{demoPassword}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Read subscription",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/subscription"
+      }
+    },
+    {
+      "name": "Cancel subscription",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": "{{baseUrl}}/subscription/cancel"
+      }
+    },
+    {
+      "name": "Stripe sandbox checkout",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": "{{baseUrl}}/subscription/checkout"
+      }
+    },
+    {
+      "name": "Local idempotent sandbox renewal",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Idempotency-Key",
+            "value": "{{$guid}}"
+          }
+        ],
+        "url": "{{baseUrl}}/subscription/dev-checkout"
+      }
+    },
+    {
+      "name": "Verify and process Stripe webhook",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Stripe-Signature",
+            "value": "{{stripeSignature}}"
+          }
+        ],
+        "url": "{{baseUrl}}/webhooks/stripe",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"id\": \"evt_test\",\n  \"type\": \"checkout.session.completed\",\n  \"data\": {\n    \"object\": {\n      \"client_reference_id\": \"{{accountId}}\"\n    }\n  }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Check API health",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/health"
+      }
+    },
+    {
+      "name": "Check database readiness",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/ready"
+      }
+    },
+    {
+      "name": "Read account",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/me"
+      }
+    },
+    {
+      "name": "Refresh session",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/refresh"
+      }
+    },
+    {
+      "name": "Sign out",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/logout"
+      }
+    },
+    {
+      "name": "Search catalog",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/catalog"
+      }
+    },
+    {
+      "name": "Read title detail",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/catalog/{{content}}"
+      }
+    },
+    {
+      "name": "Watch history",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/history"
+      }
+    },
+    {
+      "name": "Read recommendations",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/recommendations"
+      }
+    },
+    {
+      "name": "Create sandbox checkout",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/subscription/checkout"
+      }
+    },
+    {
+      "name": "Renew local test plan",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/subscription/dev-checkout"
+      }
+    },
+    {
+      "name": "Receive Stripe event",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/webhooks/stripe"
+      }
+    },
+    {
+      "name": "List studio content",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/editor/content"
+      }
+    },
+    {
+      "name": "Create content draft",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/editor/content"
+      }
+    },
+    {
+      "name": "Publish or unpublish",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/editor/content/{{content}}"
+      }
+    },
+    {
+      "name": "Upload media",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/editor/content/{{content}}/upload"
+      }
+    },
+    {
+      "name": "List jobs",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/jobs"
+      }
+    },
+    {
+      "name": "Retry failed job",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/jobs/{{id}}/retry"
+      }
+    },
+    {
+      "name": "List playlists",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/playlists"
+      }
+    },
+    {
+      "name": "Rename playlist",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/playlists/{{id}}"
+      }
+    },
+    {
+      "name": "Delete playlist",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/playlists/{{id}}"
+      }
+    },
+    {
+      "name": "Add playlist item",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/playlists/{{id}}/items/{{content}}"
+      }
+    },
+    {
+      "name": "Remove playlist item",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/playlists/{{id}}/items/{{content}}"
+      }
+    },
+    {
+      "name": "Create playback session",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/playback/{{content}}"
+      }
+    },
+    {
+      "name": "Stream protected byte range",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/media/{{id}}"
+      }
+    },
+    {
+      "name": "Save watch progress",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/playback/{{id}}/progress"
+      }
+    },
+    {
+      "name": "List support accounts",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/support/accounts"
+      }
+    },
+    {
+      "name": "Update entitlement",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/support/accounts/{{id}}"
+      }
+    }
+  ]
+}

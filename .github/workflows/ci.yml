@@ -1,0 +1,57 @@
+name: StreamSphere checks
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run test:api
+      - run: node scripts/verify-api-docs.mjs
+      - run: npm run build
+      - run: npm audit --audit-level=high
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r analytics/requirements.txt -r worker/requirements.txt pytest pip-audit
+      - run: pytest -q analytics
+      - run: python analytics/benchmark.py
+      - run: pip-audit -r analytics/requirements.txt -r worker/requirements.txt
+      - run: npx playwright install --with-deps chromium
+      - name: Start isolated Compose stack and verify health
+        run: |
+          printf 'DB_PASSWORD=%s\nDEMO_PASSWORD=%s\n' "$(openssl rand -hex 24)" "$(openssl rand -hex 24)" > .env
+          docker compose up --build -d --wait
+      - name: Run worker and integrated API scenarios
+        run: |
+          npm run test:worker
+          docker compose cp scripts/db-stress.mjs api:/app/scripts/db-stress.mjs
+          docker compose exec -T api node /app/scripts/db-stress.mjs
+          node scripts/smoke.mjs
+      - name: Verify browser workflows
+        run: npx playwright test --project=desktop
+      - name: Collect diagnostics on failure
+        if: failure()
+        run: docker compose logs --tail 100
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playwright-evidence
+          path: test-results/
+          if-no-files-found: ignore
