@@ -108,7 +108,14 @@ test('editor upload reports byte progress while the API accepts a synthetic fail
  const form=page.locator('form.panel'),title='Prompt 2 upload '+Date.now();await form.getByLabel('Title',{exact:true}).fill(title);await form.getByLabel('Category',{exact:true}).fill('Test');await form.getByLabel('Description',{exact:true}).fill('Synthetic invalid media to exercise upload progress and worker failure reporting.');await form.getByRole('button',{name:'Create draft'}).click();
  const card=page.locator('article').filter({has:page.getByRole('heading',{name:title,exact:true})});await expect(card).toBeVisible()
  const bytes=Buffer.alloc(8*1024*1024);Buffer.from('0000000c6674797069736f6d','hex').copy(bytes)
- await card.getByLabel('Upload media').setInputFiles({name:'synthetic-failure.mp4',mimeType:'video/mp4',buffer:bytes});await card.getByRole('button',{name:'Upload',exact:true}).click();await expect(card.getByRole('progressbar',{name:'Upload progress'})).toBeVisible();await expect(page.getByRole('status')).toContainText('Upload accepted for processing.')
+ let releaseUpload!:()=>void
+ const uploadResponseHeld=new Promise<void>(resolve=>{releaseUpload=resolve})
+ await page.route('**/api/v1/editor/content/*/upload',async route=>{
+  const response=await route.fetch()
+  await uploadResponseHeld
+  await route.fulfill({response})
+ })
+ await card.getByLabel('Upload media').setInputFiles({name:'synthetic-failure.mp4',mimeType:'video/mp4',buffer:bytes});await card.getByRole('button',{name:'Upload',exact:true}).click();try { await expect(card.getByRole('progressbar',{name:'Upload progress'})).toBeVisible() } finally { releaseUpload() };await expect(page.getByRole('status')).toContainText('Upload accepted for processing.')
 })
 test('viewer can renew in the development payment sandbox',async({page})=>{
  await page.goto('/');await page.getByLabel('Email').fill('viewer@streamsphere.test');await page.getByLabel('Password').fill(password);await page.getByRole('button',{name:'Sign in'}).click();await page.getByRole('navigation').getByRole('button',{name:'Account'}).click();await page.getByRole('button',{name:'Renew sandbox subscription'}).click();await expect(page.getByRole('status')).toContainText('Sandbox subscription renewed.');await expect(page.locator('article.panel')).toContainText('active')
