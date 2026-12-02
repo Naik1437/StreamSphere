@@ -16,7 +16,7 @@ Use `scripts/monitor.ps1` to record response times while reproducing latency and
 
 | Exercise | Failure and diagnosis | Recovery and verification |
 |---|---|---|
-| Playback interruption | Support disabled the synthetic viewer entitlement while an authorized media URL was active. The old request was denied with HTTP 403, request `59f3a699-116b-44fb-8351-a8b82fc7d9e6`. | Support re-enabled the synthetic entitlement, a fresh session was issued, and byte-range delivery returned HTTP 206, request `d6ff5bc5-b16a-4063-9fcf-98b05de53335`. |
+| Playback interruption | Support disabled the synthetic viewer entitlement while an authorized media URL was active. The old request was denied with HTTP 403, request `5217582e-2cf8-4219-bc5f-ebeb34a9016c`. | Support re-enabled the synthetic entitlement, a fresh session was issued, and byte-range delivery returned HTTP 206, request `05524c0b-14aa-4a46-b3d7-2772336a69d2`. |
 | Recommendation dependency latency | Paused only the local analytics service. API recommendation request timed out at the configured dependency boundary and used catalog fallback; HTTP 200, 3 items, 1,567 ms, request `5e205d55-e91c-4cf7-9840-e97cee308c81`. | Analytics container was unpaused in a `finally` block. The healthcheck returned healthy afterward. |
 | Private storage outage (isolated adapter fixture) | Removed a synthetic object from the temporary private-storage root; read returned `ENOENT`, without changing the mounted media volume. | Restored the same object bytes, then a byte-range read returned the expected data. Regression test: `local storage outage is diagnosed and the same private object recovers after restore`. |
 

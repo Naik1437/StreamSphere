@@ -41,6 +41,7 @@ jobs:
       - name: Run worker and integrated API scenarios
         run: |
           npm run test:worker
+          docker compose exec -T api mkdir -p /app/scripts
           docker compose cp scripts/db-stress.mjs api:/app/scripts/db-stress.mjs
           docker compose exec -T api node /app/scripts/db-stress.mjs
           node scripts/smoke.mjs
