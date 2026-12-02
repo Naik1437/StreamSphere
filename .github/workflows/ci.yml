@@ -14,6 +14,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: gitleaks/gitleaks-action@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -51,7 +53,7 @@ jobs:
       - name: Verify browser workflows
         run: npx playwright test --project=desktop
       - name: Collect diagnostics on failure
-        if: failure()
+        if: failure() && hashFiles('.env') != ''
         run: docker compose logs --tail 100
       - uses: actions/upload-artifact@v4
         if: always()
