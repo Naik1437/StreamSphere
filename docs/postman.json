@@ -221,6 +221,22 @@
       }
     },
     {
+      "name": "Filter failed processing jobs",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/jobs?state=failed"
+      }
+    },
+    {
+      "name": "Get processing job detail",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/jobs/{{id}}"
+      }
+    },
+    {
       "name": "Retry terminal job",
       "request": {
         "method": "POST",
