@@ -43,3 +43,10 @@ test('Stripe webhook is checked against the raw request body',async()=>{
     else process.env.PAYMENT_WEBHOOK_SECRET=previous
   }
 })
+test('Paddle sandbox webhook rejects unsigned raw requests before event persistence',async()=>{
+  const previous=process.env.PADDLE_WEBHOOK_SECRET
+  delete process.env.PADDLE_WEBHOOK_SECRET
+  try{
+    await request(app).post('/api/v1/webhooks/paddle').set('Content-Type','application/json').send('{"event_id":"evt_unsigned","event_type":"subscription.activated","data":{}}').expect(400)
+  }finally{if(previous===undefined)delete process.env.PADDLE_WEBHOOK_SECRET;else process.env.PADDLE_WEBHOOK_SECRET=previous}
+})
