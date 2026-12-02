@@ -10,7 +10,11 @@ import { storage } from '../storage.js'
 const routes=express.Router(),uuid=z.uuid()
 const query=(sql,params)=>db.query(sql,params).then(result=>result.rows)
 const contentInput=z.object({title:z.string().trim().min(1).max(120),description:z.string().trim().min(1).max(2000),category:z.string().trim().min(1).max(50)})
-routes.get('/editor/content',permit('editor','operations','admin'),async(_req,res)=>res.json(await query('SELECT * FROM content ORDER BY created_at DESC LIMIT 100',[])))
+const studioQuery=`SELECT c.*,m.state AS media_state,m.attempts AS media_attempts,m.error AS media_error,m.duration,coalesce(m.has_thumbnail,false) AS has_thumbnail
+  FROM content c LEFT JOIN LATERAL (SELECT j.state,j.attempts,j.error,r.duration,(r.thumbnail_key IS NOT NULL) AS has_thumbnail FROM assets a JOIN jobs j ON j.asset_id=a.id
+  LEFT JOIN renditions r ON r.asset_id=a.id WHERE a.content_id=c.id ORDER BY (j.state='ready') DESC,j.available_at DESC LIMIT 1) m ON true
+  ORDER BY c.published DESC,c.created_at DESC LIMIT 200`
+routes.get('/editor/content',permit('editor','operations','admin'),async(_req,res)=>res.json(await query(studioQuery,[])))
 routes.post('/editor/content',permit('editor','admin'),async(req,res)=>{
   const item=contentInput.parse(req.body)
   const [created]=await query('INSERT INTO content(slug,title,description,category) VALUES($1,$2,$3,$4) RETURNING *',[randomUUID(),item.title,item.description,item.category])

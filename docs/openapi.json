@@ -1750,7 +1750,7 @@
     },
     "/jobs": {
       "get": {
-        "summary": "GET /jobs",
+        "summary": "List processing jobs with content, attempts, errors and rendition details",
         "responses": {
           "200": {
             "description": "Success"
@@ -1785,7 +1785,24 @@
           "503": {
             "description": "Dependency unavailable"
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "queued",
+                "running",
+                "retry",
+                "failed",
+                "ready"
+              ]
+            }
+          }
+        ]
       }
     },
     "/jobs/{id}/retry": {
@@ -2049,6 +2066,39 @@
           },
           "400": {
             "description": "Invalid signature or event payload"
+          }
+        }
+      }
+    },
+    "/jobs/{id}": {
+      "get": {
+        "summary": "GET /jobs/{id} — processing job detail (operations, admin)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Job detail"
+          },
+          "400": {
+            "description": "Invalid id"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Job unavailable"
           }
         }
       }

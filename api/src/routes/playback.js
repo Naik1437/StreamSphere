@@ -41,9 +41,9 @@ routes.put('/playback/:id/progress',async(req,res)=>{
 })
 routes.get('/thumbnails/:content',async(req,res,next)=>{
   const content=uuid.parse(req.params.content)
-  const [asset]=await query('SELECT r.thumbnail_key FROM content c JOIN assets a ON a.content_id=c.id JOIN renditions r ON r.asset_id=a.id WHERE c.id=$1 AND c.published AND r.thumbnail_key IS NOT NULL ORDER BY a.id LIMIT 1',[content])
-  if(!asset)throw failure(404,'Thumbnail unavailable.')
   const staff=['editor','operations','admin'].includes(req.user.role)
+  const [asset]=await query('SELECT r.thumbnail_key FROM content c JOIN assets a ON a.content_id=c.id JOIN renditions r ON r.asset_id=a.id WHERE c.id=$1 AND (c.published OR $2) AND r.thumbnail_key IS NOT NULL ORDER BY a.id LIMIT 1',[content,staff])
+  if(!asset)throw failure(404,'Thumbnail unavailable.')
   const entitled=staff||(await query(`SELECT 1 FROM devices d ${active} WHERE d.id=$1 AND d.account_id=$2 AND d.revoked_at IS NULL LIMIT 1`,[req.user.device_id,req.user.id])).length>0
   if(!entitled)throw failure(403,'An active subscription is required.')
   try{const object=await storage.get(asset.thumbnail_key);res.set({'Content-Type':'image/jpeg','Content-Length':String(object.size),'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});object.stream.pipe(res)}catch{next(failure(503,'Thumbnail temporarily unavailable.'))}
