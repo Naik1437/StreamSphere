@@ -29,3 +29,7 @@ No payment was created, no paid plan was activated, and no application was deplo
 - Blob incident remains open: Vercel CLI `storage update` returned `no_changes_requested` for the existing token and did not rotate it. The exposed token has not been revoked. Dashboard revocation/regeneration is required; then update ignored `.env` and recreate only API/worker. Browser access is unavailable in this environment. Existing Blob/FFmpeg provider evidence was not repeated.
 - Stripe remains blocked: no test-mode app key or webhook secret configured. Per the reported India invitation-only onboarding restriction, no account/payment resource was created and no real payment was attempted. Contract tests are not live provider evidence.
 - No deployment, push, billing, or data-volume reset. Evidence source for this closeout is the actual API cancellation response, Mailtrap Sandbox send response metadata (status and message-ID count only), API log event query, Git ignore check, and Compose health output.
+
+## Mailtrap inbox readback confirmation — 2026-12-02
+
+The user manually confirmed three messages in sandbox inbox 5068208, including the application-generated subscription cancellation email. Sandbox usage was reported as 3/50. This independently confirms receipt and supersedes the earlier API readback limitation for delivery evidence. The Mailtrap management API still was not independently read back with the send-scoped token. Stripe India onboarding remains blocked as reported; Blob token rotation is deferred by user decision and is not represented as complete.
