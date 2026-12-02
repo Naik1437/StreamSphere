@@ -34,3 +34,13 @@ erDiagram
 Express owns business records. The worker owns processing transitions and rendition records, and FastAPI receives ephemeral data. PostgreSQL enforces ownership references, unique content checksums, and one job per asset. The playback creation transaction locks the account before checking device capacity and inserting a session. Support mutations use the same account lock and revocation drops earlier playback sessions. Range requests recheck entitlement and device scope against PostgreSQL. Redis stores short-lived category lists and does not decide playback authorization.
 
 Catalog uses stable sort order and bounded offset pagination for the modest demo catalog. Move to keyset pagination after measuring high offsets. Request IDs are returned in response headers and structured logs. No request body, password, auth token or media URL is printed by the request logger.
+
+## Design decisions and ownership
+
+- The Next.js App Router owns browser routes; Express remains the versioned business API at `/api/v1`. Dynamic title routes use the same authenticated title and playback APIs as discovery.
+- PostgreSQL is authoritative for accounts, catalog, entitlements, devices, playback, playlists, and job state. Redis is a disposable category cache only.
+- The Express service owns request authorization and transaction boundaries. The Python analytics service owns recommendation ranking only; it does not mutate application data. The Python FFmpeg worker owns job claims, bounded processing, renditions, and retry state.
+- Raw protected object keys are never exposed to the browser. Playback and thumbnail reads resolve private storage keys only after server-side authorization.
+- Stripe Checkout uses a server-only secret and caller idempotency key. Webhook signatures are verified over raw bytes and event IDs are deduplicated in PostgreSQL.
+- Local private filesystem storage and S3-compatible storage are separate adapters. Vercel Blob is not S3-compatible; the current adapter must not be pointed at Blob. Production requires a native Blob adapter or an S3-compatible private bucket plus a worker host that supports long-running FFmpeg.
+- Same-origin /api proxying avoids browser access to service credentials. HTTPS, secret injection, private database connectivity, worker queue durability, and external quota eligibility remain environment-specific release gates.

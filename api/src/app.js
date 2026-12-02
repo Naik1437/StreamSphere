@@ -91,6 +91,12 @@ api.post('/logout',async(req,res)=>{
   await db.query('UPDATE devices SET revoked_at=now() WHERE id=$1',[req.user.device_id])
   res.clearCookie('streamsphere',{...cookie,maxAge:undefined}).sendStatus(204)
 })
+api.get('/devices',async(req,res)=>res.json(await query(`SELECT d.id,d.created_at,d.revoked_at,(d.id=$2) AS current FROM devices d WHERE d.account_id=$1 ORDER BY d.created_at DESC LIMIT 50`,[req.user.id,req.user.device_id])))
+api.delete('/devices/:id',async(req,res)=>{
+ const id=uuid.parse(req.params.id);if(id===req.user.device_id)throw failure(409,'Use sign out to end this device session.')
+ const count=await transaction(async client=>{const {rows:[d]}=await client.query('SELECT id FROM devices WHERE id=$1 AND account_id=$2 AND revoked_at IS NULL FOR UPDATE',[id,req.user.id]);if(!d)throw failure(404,'Device unavailable.');await client.query('UPDATE devices SET revoked_at=now() WHERE id=$1',[id]);await client.query('DELETE FROM playback_sessions WHERE device_id=$1',[id]);await client.query('DELETE FROM auth_sessions WHERE device_id=$1',[id]);return 1})
+ res.sendStatus(204)
+})
 api.get('/catalog',async(req,res)=>{
   const {search,category,page}=validate(z.object({search:z.string().max(100).default(''),category:z.string().max(50).default(''),page:z.coerce.number().int().min(1).max(1000).default(1)}),req.query)
   const items=await query(`SELECT c.*,p.seconds,EXISTS(SELECT 1 FROM assets a JOIN renditions r ON r.asset_id=a.id WHERE a.content_id=c.id) AS playable
@@ -101,7 +107,8 @@ api.get('/catalog',async(req,res)=>{
   res.json({items:items.slice(0,12),next:items.length>12,categories})
 })
 api.get('/catalog/:id',async(req,res)=>{
-  const [item]=await query('SELECT * FROM content WHERE id=$1 AND published',[uuid.parse(req.params.id)])
+  const [item]=await query(`SELECT c.*,EXISTS(SELECT 1 FROM assets a JOIN renditions r ON r.asset_id=a.id WHERE a.content_id=c.id) AS playable,
+    (SELECT p.seconds FROM progress p WHERE p.account_id=$2 AND p.content_id=c.id) AS seconds FROM content c WHERE c.id=$1 AND c.published`,[uuid.parse(req.params.id),req.user.id])
   if (!item) throw failure(404,'Title unavailable.')
   res.json(item)
 })
@@ -116,11 +123,11 @@ api.post('/editor/content',permit('editor','admin'),async(req,res)=>{
 })
 api.patch('/editor/content/:id',permit('editor','admin'),async(req,res)=>{
   const id=uuid.parse(req.params.id)
-  const {published}=z.object({published:z.boolean()}).parse(req.body)
+  const changes=z.object({title:z.string().trim().min(1).max(120),description:z.string().trim().min(1).max(2000),category:z.string().trim().min(1).max(50),published:z.boolean()}).partial().refine(value=>Object.keys(value).length>0).parse(req.body)
   const row=await transaction(async client=>{
-    const {rows:[item]}=await client.query('UPDATE content SET published=$1 WHERE id=$2 RETURNING *',[published,id])
+    const {rows:[item]}=await client.query('UPDATE content SET title=coalesce($1,title),description=coalesce($2,description),category=coalesce($3,category),published=coalesce($4,published) WHERE id=$5 RETURNING *',[changes.title,changes.description,changes.category,changes.published,id])
     if (!item) throw failure(404,'Title unavailable.')
-    await client.query('INSERT INTO audit_events(actor_id,action,target_id) VALUES($1,$2,$3)',[req.user.id,published?'publish':'unpublish',id])
+    if(changes.published!==undefined)await client.query('INSERT INTO audit_events(actor_id,action,target_id) VALUES($1,$2,$3)',[req.user.id,changes.published?'publish':'unpublish',id])
     return item
   })
   if (cache?.isReady) await cache.del('catalog:categories').catch(()=>{})
@@ -194,6 +201,14 @@ api.get('/media/:id',async(req,res,next)=>{
     next(failure(503,'Media temporarily unavailable.'))
   }
 })
+api.get('/thumbnails/:content',async(req,res,next)=>{
+ const content=uuid.parse(req.params.content)
+ const [asset]=await query(`SELECT r.thumbnail_key FROM content c JOIN assets a ON a.content_id=c.id JOIN renditions r ON r.asset_id=a.id WHERE c.id=$1 AND c.published AND r.thumbnail_key IS NOT NULL ORDER BY a.id LIMIT 1`,[content])
+ if(!asset)throw failure(404,'Thumbnail unavailable.')
+ const allowed=['editor','operations','admin'].includes(req.user.role) || (await query(`SELECT 1 FROM devices d ${active} WHERE d.id=$1 AND d.account_id=$2 AND d.revoked_at IS NULL LIMIT 1`,[req.user.device_id,req.user.id])).length>0
+ if(!allowed)throw failure(403,'An active subscription is required.')
+ try{const object=await storage.get(asset.thumbnail_key);res.set({'Content-Type':'image/jpeg','Content-Length':String(object.size),'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});object.stream.pipe(res)}catch{next(failure(503,'Thumbnail temporarily unavailable.'))}
+})
 api.put('/playback/:id/progress',async(req,res)=>{
   const seconds=z.object({seconds:z.number().min(0).max(86400)}).parse(req.body).seconds
   const rows=await query(`INSERT INTO progress(account_id,content_id,seconds)
@@ -202,7 +217,16 @@ api.put('/playback/:id/progress',async(req,res)=>{
   if (!rows.length) throw failure(403,'Playback authorization expired or was withdrawn.')
   res.json(rows[0])
 })
-api.get('/support/accounts',permit('support','admin'),async(_req,res)=>res.json(await query('SELECT a.id,a.email,a.role,s.state,s.expires_at,e.enabled FROM accounts a LEFT JOIN subscriptions s ON s.account_id=a.id LEFT JOIN entitlements e ON e.account_id=a.id ORDER BY a.email LIMIT 100')))
+api.get('/support/accounts',permit('support','admin'),async(req,res)=>{
+  const {search,page}=z.object({search:z.string().trim().max(100).default(''),page:z.coerce.number().int().min(1).max(1000).default(1)}).parse(req.query)
+  const items=await query(`SELECT a.id,a.email,a.role,s.state,s.expires_at,e.enabled FROM accounts a LEFT JOIN subscriptions s ON s.account_id=a.id LEFT JOIN entitlements e ON e.account_id=a.id WHERE $1='' OR a.email ILIKE '%'||$1||'%' ORDER BY a.email LIMIT 21 OFFSET $2`,[search,(page-1)*20])
+  res.json({items:items.slice(0,20),next:items.length>20,page})
+})
+api.get('/editor/content/:id/assets',permit('editor','operations','admin'),async(req,res)=>{
+ const id=uuid.parse(req.params.id)
+ const [owned]=await query('SELECT id FROM content WHERE id=$1',[id]);if(!owned)throw failure(404,'Title unavailable.')
+ res.json(await query(`SELECT a.id,j.state,j.attempts,r.duration,(r.thumbnail_key IS NOT NULL) AS has_thumbnail FROM assets a LEFT JOIN jobs j ON j.asset_id=a.id LEFT JOIN renditions r ON r.asset_id=a.id WHERE a.content_id=$1 ORDER BY a.created_at DESC`,[id]))
+})
 api.get('/subscription',async(req,res)=>{
   const [subscription]=await query('SELECT s.state,s.expires_at,e.enabled FROM subscriptions s JOIN entitlements e USING(account_id) WHERE s.account_id=$1',[req.user.id])
   if(!subscription) throw failure(404,'Subscription unavailable.')
@@ -219,7 +243,8 @@ api.post('/subscription/cancel',async(req,res)=>{
   res.json(updated)
 })
 api.post('/subscription/checkout',async(req,res)=>{
-  const url=await startCheckout(req.user.id,req.user.email)
+  const key=req.get('Idempotency-Key');if(!key||key.length>100)throw failure(400,'Idempotency-Key header is required.')
+  const url=await startCheckout(req.user.id,req.user.email,key)
   res.json({url})
 })
 api.post('/subscription/dev-checkout',async(req,res)=>{

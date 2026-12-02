@@ -17,6 +17,12 @@ test('anonymous catalog access is denied',async()=>{
 test('anonymous media access is denied',async()=>{
   await request(app).get('/api/v1/media/6bb10ace-794b-4969-a5a2-a78f39c135c5').expect(401)
 })
+test('private thumbnail, device, support and renewal routes require an authenticated session',async()=>{
+  await request(app).get('/api/v1/thumbnails/6bb10ace-794b-4969-a5a2-a78f39c135c5').expect(401)
+  await request(app).get('/api/v1/devices').expect(401)
+  await request(app).get('/api/v1/support/accounts?search=viewer&page=1').expect(401)
+  await request(app).post('/api/v1/subscription/checkout').expect(401)
+})
 test('cross-origin write is rejected',async()=>{
   await request(app).post('/api/v1/login').set('Sec-Fetch-Site','cross-site').send({}).expect(403)
 })

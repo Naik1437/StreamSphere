@@ -24,11 +24,11 @@ export async function deliverEmail({to,subject,text}) {
   }
   if(!response.ok) throw new Error('Email sandbox rejected the message.')
 }
-export async function startCheckout(accountId, email) {
+export async function startCheckout(accountId, email, requestKey) {
   if(!process.env.STRIPE_SECRET_KEY) throw Object.assign(new Error('Sandbox checkout is not configured.'),{status:503})
   const form=new URLSearchParams({mode:'subscription','success_url':process.env.CHECKOUT_SUCCESS_URL || 'http://localhost:31414/?subscription=success','cancel_url':process.env.CHECKOUT_CANCEL_URL || 'http://localhost:31414/?subscription=cancel','customer_email':email,'client_reference_id':accountId,'line_items[0][price]':process.env.STRIPE_TEST_PRICE_ID || '', 'line_items[0][quantity]':'1'})
   if(!process.env.STRIPE_TEST_PRICE_ID) throw Object.assign(new Error('Stripe test price is not configured.'),{status:503})
-  const idempotency=createHash('sha256').update(accountId+':'+form.toString()).digest('hex')
+  const idempotency=createHash('sha256').update(accountId+':'+requestKey).digest('hex')
   let result
   for(let attempt=0;attempt<3;attempt++){
     try {

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createHmac } from 'node:crypto'
+import { createHmac, createHash } from 'node:crypto'
 import { deliverEmail, startCheckout, validPaymentSignature } from '../src/integrations.js'
 
 test('email sandbox request is authenticated, bounded and retried on transient failure',async()=>{
@@ -28,11 +28,12 @@ test('Stripe checkout uses test credentials, timeout and a stable idempotency ke
   process.env.STRIPE_SECRET_KEY='sk_test_synthetic';process.env.STRIPE_TEST_PRICE_ID='price_test_synthetic'
   globalThis.fetch=async(_url,options)=>{headers.push(options.headers);assert.ok(options.signal);return Response.json({url:'https://checkout.stripe.com/c/test'})}
   try {
-    const first=await startCheckout('00000000-0000-0000-0000-000000000001','viewer@streamsphere.test')
-    const second=await startCheckout('00000000-0000-0000-0000-000000000001','viewer@streamsphere.test')
+    const first=await startCheckout('00000000-0000-0000-0000-000000000001','viewer@streamsphere.test','renewal-request-42')
+    const second=await startCheckout('00000000-0000-0000-0000-000000000001','viewer@streamsphere.test','renewal-request-42')
     assert.equal(first,'https://checkout.stripe.com/c/test');assert.equal(second,first)
     assert.match(headers[0].Authorization,/Bearer sk_test_synthetic/)
     assert.equal(headers[0]['Idempotency-Key'],headers[1]['Idempotency-Key'])
+    assert.equal(headers[0]['Idempotency-Key'],createHash('sha256').update('00000000-0000-0000-0000-000000000001:renewal-request-42').digest('hex'))
   } finally {
     if(previous.key===undefined)delete process.env.STRIPE_SECRET_KEY;else process.env.STRIPE_SECRET_KEY=previous.key
     if(previous.price===undefined)delete process.env.STRIPE_TEST_PRICE_ID;else process.env.STRIPE_TEST_PRICE_ID=previous.price

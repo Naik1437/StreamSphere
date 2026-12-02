@@ -16,3 +16,7 @@ Local Compose is the complete reproducible stack: UI, Express API, PostgreSQL, R
 ## Release gate
 
 Before release, configure separate project roots and server-only environment values for UI, Express and FastAPI; configure private media and a compatible queue/worker; run migrations independently of demo seeding; run the full Compose smoke and browser tests on the candidate SHA; verify upload, transcode, protected range playback, expiry replay denial, and backup restore; record the SHA and local demo first. Require a protected manual release approval, smoke the evaluator-accessible endpoints, and keep the previous deployment SHA for rollback. No deployment workflow can be considered complete until the selected worker/storage adapters work in the account without a paid plan.
+
+## Release workflow status
+
+The repository workflow is intended to run on pull requests and pushes to the primary branch; production publication remains a manual, post-recording action. Before enabling a release, verify provider quotas and terms, configure native private object storage, provision an eligible durable worker host, set secrets in the platform, apply migrations, and run a staging smoke test. Vercel Blob cannot be consumed by the existing S3 SigV4 adapter, and an FFmpeg daemon cannot run as a request-bounded function. No credentials, paid resources, or live deployment are part of this local preparation.

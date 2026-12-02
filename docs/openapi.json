@@ -29,7 +29,14 @@
         "summary": "Accept a verified Stripe test-mode event",
         "description": "Supply Stripe-Signature using the configured webhook secret, current timestamp, and HMAC-SHA256 over timestamp + '.' + the exact raw request body. Duplicate provider event IDs are idempotent.",
         "parameters": [
-          { "name": "Stripe-Signature", "in": "header", "required": true, "schema": { "type": "string" } }
+          {
+            "name": "Stripe-Signature",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
         ],
         "requestBody": {
           "required": true,
@@ -37,19 +44,32 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["id", "type"],
+                "required": [
+                  "id",
+                  "type"
+                ],
                 "properties": {
-                  "id": { "type": "string" },
-                  "type": { "type": "string" },
-                  "data": { "type": "object" }
+                  "id": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "type": "string"
+                  },
+                  "data": {
+                    "type": "object"
+                  }
                 }
               }
             }
           }
         },
         "responses": {
-          "200": { "description": "Event accepted" },
-          "400": { "description": "Invalid signature, timestamp or event" }
+          "200": {
+            "description": "Event accepted"
+          },
+          "400": {
+            "description": "Invalid signature, timestamp or event"
+          }
         }
       }
     },
@@ -1873,6 +1893,94 @@
         "responses": {
           "200": {
             "description": "Metrics"
+          }
+        }
+      }
+    },
+    "/devices": {
+      "get": {
+        "summary": "List the signed-in account devices",
+        "responses": {
+          "200": {
+            "description": "Device list with current-device marker"
+          }
+        }
+      }
+    },
+    "/devices/{id}": {
+      "delete": {
+        "summary": "Revoke another owned device",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Device revoked"
+          },
+          "404": {
+            "description": "Device unavailable"
+          },
+          "409": {
+            "description": "Current device cannot be revoked here"
+          }
+        }
+      }
+    },
+    "/thumbnails/{content}": {
+      "get": {
+        "summary": "Read a private thumbnail after current entitlement validation",
+        "parameters": [
+          {
+            "name": "content",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Private JPEG thumbnail; no-store"
+          },
+          "403": {
+            "description": "Entitlement required"
+          },
+          "404": {
+            "description": "Thumbnail unavailable"
+          }
+        }
+      }
+    },
+    "/editor/content/{id}/assets": {
+      "get": {
+        "summary": "List authorized asset processing metadata without storage keys",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Assets with job state, attempts, duration and thumbnail availability"
+          },
+          "403": {
+            "description": "Editor, operations, or administrator role required"
           }
         }
       }

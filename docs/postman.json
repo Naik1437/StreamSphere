@@ -39,8 +39,14 @@
       "request": {
         "method": "POST",
         "header": [
-          { "key": "Content-Type", "value": "application/json" },
-          { "key": "Stripe-Signature", "value": "{{stripeSignature}}" }
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Stripe-Signature",
+            "value": "{{stripeSignature}}"
+          }
         ],
         "url": "{{baseUrl}}/webhooks/stripe",
         "body": {
@@ -818,6 +824,42 @@
           }
         ],
         "url": "{{baseUrl}}/support/accounts/{{id}}"
+      }
+    },
+    {
+      "name": "List devices",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/devices",
+        "description": "Requires the appropriate authenticated role/session."
+      }
+    },
+    {
+      "name": "Revoke device",
+      "request": {
+        "method": "DELETE",
+        "header": [],
+        "url": "{{baseUrl}}/devices/{{id}}",
+        "description": "Requires the appropriate authenticated role/session."
+      }
+    },
+    {
+      "name": "Private title thumbnail",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/thumbnails/{{content}}",
+        "description": "Requires the appropriate authenticated role/session."
+      }
+    },
+    {
+      "name": "Editor asset metadata",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/editor/content/{{content}}/assets",
+        "description": "Requires the appropriate authenticated role/session."
       }
     }
   ]
