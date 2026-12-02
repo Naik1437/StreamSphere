@@ -41,6 +41,32 @@ test('Stripe checkout uses test credentials, timeout and a stable idempotency ke
   }
 })
 
+test('Stripe checkout retries transient outage and exposes a bounded terminal failure',async()=>{
+  const previous={key:process.env.STRIPE_SECRET_KEY,price:process.env.STRIPE_TEST_PRICE_ID,fetch:globalThis.fetch}
+  process.env.STRIPE_SECRET_KEY='sk_test_synthetic';process.env.STRIPE_TEST_PRICE_ID='price_test_synthetic'
+  let attempts=0;const keys=[]
+  globalThis.fetch=async(_url,options)=>{attempts++;keys.push(options.headers['Idempotency-Key']);return attempts===1?new Response('',{status:503}):Response.json({url:'https://checkout.stripe.com/c/recovered'})}
+  try {
+    assert.equal(await startCheckout('00000000-0000-0000-0000-000000000001','viewer@streamsphere.test','failure-retry'), 'https://checkout.stripe.com/c/recovered')
+    assert.equal(attempts,2);assert.equal(keys[0],keys[1])
+    attempts=0;globalThis.fetch=async()=>{attempts++;throw new Error('simulated network outage')}
+    await assert.rejects(startCheckout('00000000-0000-0000-0000-000000000001','viewer@streamsphere.test','failure-terminal'),error=>error.httpStatus===503)
+    assert.equal(attempts,3)
+  } finally {
+    if(previous.key===undefined)delete process.env.STRIPE_SECRET_KEY;else process.env.STRIPE_SECRET_KEY=previous.key
+    if(previous.price===undefined)delete process.env.STRIPE_TEST_PRICE_ID;else process.env.STRIPE_TEST_PRICE_ID=previous.price
+    globalThis.fetch=previous.fetch
+  }
+})
+
+test('email sandbox reports a terminal outage after bounded retries',async()=>{
+  const previous={token:process.env.MAILTRAP_TOKEN,inbox:process.env.MAILTRAP_INBOX_ID,fetch:globalThis.fetch}
+  let attempts=0;process.env.MAILTRAP_TOKEN='test-mail-token';process.env.MAILTRAP_INBOX_ID='test-inbox'
+  globalThis.fetch=async()=>{attempts++;return new Response('',{status:503})}
+  try{await assert.rejects(deliverEmail({to:'viewer@streamsphere.test',subject:'Test',text:'Synthetic'}),/rejected/);assert.equal(attempts,3)}
+  finally{if(previous.token===undefined)delete process.env.MAILTRAP_TOKEN;else process.env.MAILTRAP_TOKEN=previous.token;if(previous.inbox===undefined)delete process.env.MAILTRAP_INBOX_ID;else process.env.MAILTRAP_INBOX_ID=previous.inbox;globalThis.fetch=previous.fetch}
+})
+
 test('Stripe webhook signature accepts exact bytes and rejects tampering',()=>{
   const previous=process.env.PAYMENT_WEBHOOK_SECRET
   process.env.PAYMENT_WEBHOOK_SECRET='sandbox-only-secret'

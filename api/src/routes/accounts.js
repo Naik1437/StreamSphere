@@ -19,7 +19,7 @@ routes.put('/support/accounts/:id',permit('support','admin'),async(req,res)=>{
     if(!result.rowCount)throw failure(404,'Account unavailable.')
     await client.query("INSERT INTO subscriptions VALUES($1,now()+interval '30 days',$2) ON CONFLICT(account_id) DO UPDATE SET state=excluded.state,expires_at=excluded.expires_at",[id,enabled?'active':'expired'])
     await client.query('INSERT INTO entitlements VALUES($1,$2) ON CONFLICT(account_id) DO UPDATE SET enabled=excluded.enabled',[id,enabled])
-    if(!enabled)await client.query('DELETE FROM playback_sessions WHERE account_id=$1',[id])
+    await client.query('DELETE FROM playback_sessions WHERE account_id=$1',[id])
     await client.query('INSERT INTO audit_events(actor_id,action,target_id) VALUES($1,$2,$3)',[req.user.id,enabled?'extend_entitlement':'expire_entitlement',id])
   })
   res.sendStatus(204)

@@ -81,3 +81,34 @@ test('support account search uses authorized paginated API data',async({page})=>
  await page.goto('/');await page.getByLabel('Email').fill('support@streamsphere.test');await page.getByLabel('Password').fill(password);await page.getByRole('button',{name:'Sign in'}).click();await page.getByRole('navigation').getByRole('button',{name:'Accounts'}).click()
  const search=page.getByLabel('Search accounts');await search.fill('viewer@streamsphere.test');await page.getByRole('button',{name:'Search',exact:true}).click();await expect(page.getByRole('heading',{name:'viewer@streamsphere.test',exact:true})).toBeVisible()
 })
+test('viewer can create, populate and delete an owned playlist',async({page})=>{
+ await page.goto('/');await page.getByLabel('Email').fill('viewer@streamsphere.test');await page.getByLabel('Password').fill(password);await page.getByRole('button',{name:'Sign in'}).click();await page.getByRole('navigation').getByRole('button',{name:'Playlists'}).click()
+ const name='Prompt 2 playlist '+Date.now();await page.getByLabel('Playlist name').fill(name);await page.getByRole('button',{name:'Create playlist'}).click();await expect(page.getByRole('heading',{name,exact:true})).toBeVisible()
+ await page.getByRole('navigation').getByRole('button',{name:'Discover'}).click();await page.getByRole('button',{name:/Blue Hour Nature/}).first().click();await page.getByLabel('Save to playlist').selectOption({label:name});await page.getByRole('button',{name:'Add',exact:true}).click();await page.getByRole('navigation').getByRole('button',{name:'Playlists'}).click()
+ const card=page.locator('article').filter({has:page.getByRole('heading',{name,exact:true})});await expect(card.getByText('Blue Hour')).toBeVisible();await card.getByRole('button',{name:'Remove'}).click();await card.getByRole('button',{name:'Delete playlist'}).click();await expect(card).toHaveCount(0)
+})
+test('viewer renewal is idempotent and device revocation invalidates its session',async({page})=>{
+ await page.goto('/');await page.getByLabel('Email').fill('viewer@streamsphere.test');await page.getByLabel('Password').fill(password);await page.getByRole('button',{name:'Sign in'}).click()
+ const browser=page.context().browser();if(!browser)throw new Error('Browser context unavailable')
+ const secondContext=await browser.newContext(),secondPage=await secondContext.newPage()
+ try{
+  await secondPage.goto(new URL(page.url()).origin);await secondPage.getByLabel('Email').fill('viewer@streamsphere.test');await secondPage.getByLabel('Password').fill(password);await secondPage.getByRole('button',{name:'Sign in'}).click();await expect(secondPage.getByRole('heading',{name:'Explore the collection'})).toBeVisible()
+  await page.getByRole('navigation').getByRole('button',{name:'Account'}).click();await page.getByRole('button',{name:'Renew sandbox subscription'}).click();await expect(page.getByRole('status')).toContainText('Sandbox subscription renewed.')
+  await page.getByRole('navigation').getByRole('button',{name:'Devices'}).click();const revoke=page.getByRole('button',{name:'Sign out device'}).first();await expect(revoke).toBeVisible();await revoke.click();await expect(page.getByRole('status')).toContainText('Device signed out.')
+  await expect((await secondPage.request.get(new URL('/api/v1/me',page.url()).href)).status()).toBe(401)
+ }finally{await secondContext.close()}
+})
+test('editor upload reports byte progress while the API accepts a synthetic failure fixture',async({page})=>{
+ await page.goto('/');await page.getByLabel('Email').fill('editor@streamsphere.test');await page.getByLabel('Password').fill(password);await page.getByRole('button',{name:'Sign in'}).click();await page.getByRole('navigation').getByRole('button',{name:'Studio'}).click()
+ const form=page.locator('form.panel'),title='Prompt 2 upload '+Date.now();await form.getByLabel('Title',{exact:true}).fill(title);await form.getByLabel('Category',{exact:true}).fill('Test');await form.getByLabel('Description',{exact:true}).fill('Synthetic invalid media to exercise upload progress and worker failure reporting.');await form.getByRole('button',{name:'Create draft'}).click();
+ const card=page.locator('article').filter({has:page.getByRole('heading',{name:title,exact:true})});await expect(card).toBeVisible()
+ const bytes=Buffer.alloc(8*1024*1024);Buffer.from('0000000c6674797069736f6d','hex').copy(bytes)
+ await card.getByLabel('Upload media').setInputFiles({name:'synthetic-failure.mp4',mimeType:'video/mp4',buffer:bytes});await card.getByRole('button',{name:'Upload',exact:true}).click();await expect(card.getByRole('progressbar',{name:'Upload progress'})).toBeVisible();await expect(page.getByRole('status')).toContainText('Upload accepted for processing.')
+})
+test('viewer can renew in the development payment sandbox',async({page})=>{
+ await page.goto('/');await page.getByLabel('Email').fill('viewer@streamsphere.test');await page.getByLabel('Password').fill(password);await page.getByRole('button',{name:'Sign in'}).click();await page.getByRole('navigation').getByRole('button',{name:'Account'}).click();await page.getByRole('button',{name:'Renew sandbox subscription'}).click();await expect(page.getByRole('status')).toContainText('Sandbox subscription renewed.');await expect(page.locator('article.panel')).toContainText('active')
+})
+test('viewer can create and remove a playlist with a real title',async({page})=>{
+ await page.goto('/');await page.getByLabel('Email').fill('viewer@streamsphere.test');await page.getByLabel('Password').fill(password);await page.getByRole('button',{name:'Sign in'}).click();await page.getByRole('navigation').getByRole('button',{name:'Playlists'}).click();const name='Prompt 2 playlist '+Date.now();await page.getByLabel('Playlist name').fill(name);await page.getByRole('button',{name:'Create playlist'}).click();await expect(page.getByRole('heading',{name,exact:true})).toBeVisible()
+ await page.getByRole('navigation').getByRole('button',{name:'Discover'}).click();await page.getByRole('button',{name:/Blue Hour Nature/}).first().click();await page.getByLabel('Save to playlist').selectOption({label:name});await page.getByRole('button',{name:'Add',exact:true}).click();await page.getByRole('navigation').getByRole('button',{name:'Playlists'}).click();const card=page.locator('article').filter({has:page.getByRole('heading',{name,exact:true})});await expect(card.getByText('Blue Hour')).toBeVisible();await card.getByRole('button',{name:'Remove'}).click();await card.getByRole('button',{name:'Delete playlist'}).click();await expect(card).toHaveCount(0)
+})

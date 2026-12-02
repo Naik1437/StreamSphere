@@ -84,4 +84,13 @@ test('S3 adapter signs payloads, retries transient responses and streams request
   await store.remove(key)
 })
 
+test('S3 adapter surfaces a terminal private-object outage after bounded retries',async t=>{
+  let attempts=0
+  const server=createServer((_req,res)=>{attempts++;res.writeHead(503).end()})
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(()=>server.close())
+  const address=server.address(),store=s3Storage({endpoint:`http://127.0.0.1:${address.port}`,bucket:'private',accessKey:'test-access',secretKey:'test-secret',region:'auto'})
+  await assert.rejects(store.get(randomUUID()+'.mp4'),error=>error.status===503)
+  assert.equal(attempts,3)
+})
+
 process.on('exit', () => { void rm(root, { recursive: true, force: true }) })

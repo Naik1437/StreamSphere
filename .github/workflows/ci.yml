@@ -22,7 +22,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run test:api
+      - run: node --experimental-test-coverage --test
+        working-directory: api
       - run: npm test -w ui
       - run: npm run lint -w ui
       - run: node scripts/verify-api-docs.mjs

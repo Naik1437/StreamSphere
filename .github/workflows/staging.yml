@@ -1,0 +1,77 @@
+name: StreamSphere staging release
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_sha:
+        description: Full SHA already reviewed for staging
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: streamsphere-staging
+  cancel-in-progress: false
+jobs:
+  deploy-staging:
+    runs-on: ubuntu-latest
+    environment: staging
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.candidate_sha }}
+          fetch-depth: 0
+      - name: Validate candidate and staging secrets
+        env:
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+          STAGING_HOST: ${{ secrets.STAGING_HOST }}
+          STAGING_USER: ${{ secrets.STAGING_USER }}
+          STAGING_SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
+          STAGING_KNOWN_HOSTS: ${{ secrets.STAGING_KNOWN_HOSTS }}
+          STAGING_COMPOSE_ENV: ${{ secrets.STAGING_COMPOSE_ENV }}
+        run: |
+          [[ "$CANDIDATE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          git fetch origin main
+          git merge-base --is-ancestor "$CANDIDATE_SHA" origin/main
+          for n in STAGING_HOST STAGING_USER STAGING_SSH_KEY STAGING_KNOWN_HOSTS STAGING_COMPOSE_ENV; do
+            [[ -n "${!n}" ]] || { echo "Required staging secret $n is missing" >&2; exit 1; }
+          done
+          [[ "$STAGING_HOST" =~ ^[A-Za-z0-9.-]+$ ]]
+          [[ "$STAGING_USER" =~ ^[A-Za-z0-9_-]+$ ]]
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run test:coverage -w api
+      - run: npm test -w ui
+      - run: npm run lint -w ui
+      - run: node scripts/verify-api-docs.mjs
+      - run: npm run build
+      - run: npm audit --audit-level=high
+      - name: Transfer reviewed Compose release over verified SSH
+        env:
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+          STAGING_HOST: ${{ secrets.STAGING_HOST }}
+          STAGING_USER: ${{ secrets.STAGING_USER }}
+          STAGING_SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
+          STAGING_KNOWN_HOSTS: ${{ secrets.STAGING_KNOWN_HOSTS }}
+          STAGING_COMPOSE_ENV: ${{ secrets.STAGING_COMPOSE_ENV }}
+        run: |
+          install -m 700 -d "$HOME/.ssh"
+          printf '%s\n' "$STAGING_SSH_KEY" > "$HOME/.ssh/streamsphere"
+          chmod 600 "$HOME/.ssh/streamsphere"
+          printf '%s\n' "$STAGING_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/known_hosts"
+          git archive --format=tar "$CANDIDATE_SHA" | gzip -n > "$RUNNER_TEMP/streamsphere.tar.gz"
+          printf '%s' "$STAGING_COMPOSE_ENV" > "$RUNNER_TEMP/streamsphere.env"
+          chmod 600 "$RUNNER_TEMP/streamsphere.env"
+          scp -i "$HOME/.ssh/streamsphere" -o StrictHostKeyChecking=yes "$RUNNER_TEMP/streamsphere.tar.gz" "$RUNNER_TEMP/streamsphere.env" "$STAGING_USER@$STAGING_HOST:/tmp/"
+          ssh -i "$HOME/.ssh/streamsphere" -o StrictHostKeyChecking=yes "$STAGING_USER@$STAGING_HOST" 'set -eu; mkdir -p /opt/streamsphere/release; tar -xzf /tmp/streamsphere.tar.gz -C /opt/streamsphere/release; install -m 600 /tmp/streamsphere.env /opt/streamsphere/release/.env; rm -f /tmp/streamsphere.tar.gz /tmp/streamsphere.env; cd /opt/streamsphere/release; docker compose up -d --build --wait'
+      - name: Verify staging readiness
+        env:
+          STAGING_HOST: ${{ secrets.STAGING_HOST }}
+          STAGING_USER: ${{ secrets.STAGING_USER }}
+          STAGING_SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
+          STAGING_KNOWN_HOSTS: ${{ secrets.STAGING_KNOWN_HOSTS }}
+        run: ssh -i "$HOME/.ssh/streamsphere" -o StrictHostKeyChecking=yes "$STAGING_USER@$STAGING_HOST" 'cd /opt/streamsphere/release && docker compose ps'

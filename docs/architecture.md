@@ -44,3 +44,7 @@ Catalog uses stable sort order and bounded offset pagination for the modest demo
 - Stripe Checkout uses a server-only secret and caller idempotency key. Webhook signatures are verified over raw bytes and event IDs are deduplicated in PostgreSQL.
 - Local private filesystem storage and S3-compatible storage are separate adapters. Vercel Blob is not S3-compatible; the current adapter must not be pointed at Blob. Production requires a native Blob adapter or an S3-compatible private bucket plus a worker host that supports long-running FFmpeg.
 - Same-origin /api proxying avoids browser access to service credentials. HTTPS, secret injection, private database connectivity, worker queue durability, and external quota eligibility remain environment-specific release gates.
+
+## Route and repository ownership
+
+Express middleware owns request IDs, session authentication and JSON errors. API modules under `api/src/routes/` own account/support, playback/media, subscriptions, catalog, content/playlists/uploads, jobs and recommendations; query helpers in `api/src/repositories/` own support-account search. `app.js` composes shared middleware and the versioned router. Postgres stays authoritative. `playback.js` owns entitlement/session checks and byte delivery; `subscriptions.js` invokes integration services inside transactional webhook processing.
