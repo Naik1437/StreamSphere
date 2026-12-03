@@ -1,0 +1,54 @@
+name: StreamSphere Render release
+on:
+  workflow_run:
+    workflows: [StreamSphere checks]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+  pull-requests: read
+concurrency:
+  group: streamsphere-render-production
+  cancel-in-progress: false
+jobs:
+  release:
+    if: >-
+      vars.RENDER_RELEASE_ENABLED == 'true' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - name: Verify current main, exact CI result, and reviewed merge
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          test "$(gh api "$repo/branches/main" --jq '.commit.sha')" = "$RELEASE_SHA"
+          gh api "$repo/actions/workflows/ci.yml/runs?head_sha=$RELEASE_SHA&branch=main&status=success" |
+            jq -e --arg sha "$RELEASE_SHA" 'any(.workflow_runs[]; .head_sha == $sha and .event != "pull_request")'
+          pr=$(gh api "$repo/commits/$RELEASE_SHA/pulls" |
+            jq -er --arg sha "$RELEASE_SHA" '.[] | select(.merge_commit_sha == $sha and .merged_at != null and .base.ref == "main") | .number')
+          head=$(gh api "$repo/pulls/$pr" --jq '.head.sha')
+          author=$(gh api "$repo/pulls/$pr" --jq '.user.login')
+          gh api --paginate --slurp "$repo/pulls/$pr/reviews" |
+            jq -e --arg head "$head" --arg author "$author" '
+              flatten | map(select(.state != "COMMENTED" and .state != "PENDING"))
+              | sort_by(.id) | group_by(.user.login) | map(last)
+              | any(.state == "APPROVED" and .commit_id == $head and .user.login != $author)'
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_SHA }}
+          persist-credentials: false
+      - name: Deploy and confirm exact Render revision
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_SERVICE_IDS: ${{ vars.RENDER_SERVICE_IDS }}
+        run: node scripts/render-release.mjs

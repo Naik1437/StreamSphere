@@ -10,7 +10,8 @@ routes.get('/recommendations',async(req,res)=>{
   const fallback={items:catalog.slice(0,12),watch_seconds:history.reduce((sum,item)=>sum+item.seconds,0)}
   if(!process.env.ANALYTICS_URL)return res.json(fallback)
   try{
-    const response=await fetch(process.env.ANALYTICS_URL+'/recommend',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({catalog,history}),signal:AbortSignal.timeout(1500)})
+    const token=process.env.ANALYTICS_TOKEN
+    const response=await fetch(process.env.ANALYTICS_URL+'/recommend',{method:'POST',headers:{'Content-Type':'application/json',...(token ? {Authorization:'Bearer '+token} : {})},body:JSON.stringify({catalog,history}),signal:AbortSignal.timeout(token ? 5000 : 1500)})
     if(!response.ok)return res.json(fallback)
     const {ids,watch_seconds}=z.object({ids:z.array(uuid).max(12),watch_seconds:z.number()}).parse(await response.json())
     const indexed=new Map(catalog.map(item=>[item.id,item]))

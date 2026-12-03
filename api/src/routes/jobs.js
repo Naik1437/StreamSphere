@@ -2,6 +2,7 @@ import express from 'express'
 import { z } from 'zod'
 import { db, transaction } from '../db.js'
 import { permit, failure } from '../security.js'
+import { dispatchMediaJob } from '../media-queue.js'
 
 const routes=express.Router(),uuid=z.uuid()
 const query=(sql,params)=>db.query(sql,params).then(result=>result.rows)
@@ -24,6 +25,7 @@ routes.post('/jobs/:id/retry',permit('operations','admin'),async(req,res)=>{
     const result=await client.query("UPDATE jobs SET state='queued',attempts=0,error=NULL,claim=NULL,lease_until=NULL,available_at=now() WHERE id=$1 AND state='failed'",[id])
     if(!result.rowCount)throw failure(409,'Only failed jobs can be retried.')
     await client.query('INSERT INTO audit_events(actor_id,action,target_id) VALUES($1,$2,$3)',[req.user.id,'retry_job',id])
+    await dispatchMediaJob(id)
   })
   res.sendStatus(204)
 })

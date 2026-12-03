@@ -4,6 +4,7 @@ import { hashPassword } from './security.js'
 if (!process.env.DEMO_PASSWORD || process.env.DEMO_PASSWORD.length < 12) throw new Error('Set a local demo password.')
 try {
   await transaction(async client => {
+    await client.query('SELECT pg_advisory_xact_lock(31314202)')
     for (const name of ['001_initial.sql','002_webhook_events.sql','003_integrity_indexes.sql','004_paddle_payments.sql']) {
       await client.query(await readFile(new URL('../../db/migrations/'+name, import.meta.url), 'utf8'))
     }
