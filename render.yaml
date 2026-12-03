@@ -17,7 +17,7 @@ services:
     branch: main
     autoDeployTrigger: "off"
     dockerfilePath: ./Dockerfile
-    dockerCommand: /bin/sh -c "node api/src/seed.js && exec node api/src/server.js"
+    dockerCommand: /bin/sh /app/api/start-render.sh
     healthCheckPath: /api/v1/ready
     envVars:
       - key: HOST
