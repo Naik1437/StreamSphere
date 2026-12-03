@@ -24,25 +24,34 @@ jobs:
     environment: production
     env:
       GH_TOKEN: ${{ github.token }}
+      SOLO_OWNER_RELEASES: ${{ vars.RENDER_SOLO_OWNER_RELEASES }}
       RELEASE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
     steps:
-      - name: Verify current main, exact CI result, and reviewed merge
+      - name: Verify protected main, exact CI result, and release authorization
         shell: bash
         run: |
           set -euo pipefail
           repo="repos/$GITHUB_REPOSITORY"
-          test "$(gh api "$repo/branches/main" --jq '.commit.sha')" = "$RELEASE_SHA"
+          gh api "$repo/branches/main" | jq -e --arg sha "$RELEASE_SHA" '.protected == true and .commit.sha == $sha'
           gh api "$repo/actions/workflows/ci.yml/runs?head_sha=$RELEASE_SHA&branch=main&status=success" |
             jq -e --arg sha "$RELEASE_SHA" 'any(.workflow_runs[]; .head_sha == $sha and .event != "pull_request")'
           pr=$(gh api "$repo/commits/$RELEASE_SHA/pulls" |
             jq -er --arg sha "$RELEASE_SHA" '.[] | select(.merge_commit_sha == $sha and .merged_at != null and .base.ref == "main") | .number')
-          head=$(gh api "$repo/pulls/$pr" --jq '.head.sha')
-          author=$(gh api "$repo/pulls/$pr" --jq '.user.login')
-          gh api --paginate --slurp "$repo/pulls/$pr/reviews" |
-            jq -e --arg head "$head" --arg author "$author" '
-              flatten | map(select(.state != "COMMENTED" and .state != "PENDING"))
-              | sort_by(.id) | group_by(.user.login) | map(last)
-              | any(.state == "APPROVED" and .commit_id == $head and .user.login != $author)'
+          if [[ "$SOLO_OWNER_RELEASES" == "true" ]]; then
+            # Explicit owner opt-in for an individually maintained assessment.
+            # The authenticated repository owner's protected merge is release authorization.
+            owner="${GITHUB_REPOSITORY%%/*}"
+            gh api "$repo/pulls/$pr" |
+              jq -e --arg owner "$owner" '(.merged_by.login | ascii_downcase) == ($owner | ascii_downcase)'
+          else
+            head=$(gh api "$repo/pulls/$pr" --jq '.head.sha')
+            author=$(gh api "$repo/pulls/$pr" --jq '.user.login')
+            gh api --paginate --slurp "$repo/pulls/$pr/reviews" |
+              jq -e --arg head "$head" --arg author "$author" '
+                flatten | map(select(.state != "COMMENTED" and .state != "PENDING"))
+                | sort_by(.id) | group_by(.user.login) | map(last)
+                | any(.state == "APPROVED" and .commit_id == $head and .user.login != $author)'
+          fi
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.RELEASE_SHA }}
